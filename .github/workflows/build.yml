@@ -68,18 +68,20 @@ jobs:
 
       - name: Rename APK artifact
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk orbis-android-arm64-x86_64.apk
+          APK_NAME="orbis-android-${GITHUB_REF_NAME}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+          echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: orbis-android-apk
-          path: orbis-android-arm64-x86_64.apk
+          path: ${{ env.APK_NAME }}
           retention-days: 30
 
       - name: Create GitHub Release (on tag)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: orbis-android-arm64-x86_64.apk
+          files: ${{ env.APK_NAME }}
           generate_release_notes: true

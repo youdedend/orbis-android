@@ -13,11 +13,23 @@ android {
         applicationId = "com.orbis.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.6.0-android.2"
+        versionCode = 3
+        versionName = "0.6.0-android.3"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file("orbis-release.jks")
+            storePassword = "orbisandroid"
+            keyAlias = "orbis"
+            keyPassword = "orbisandroid"
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
@@ -28,7 +40,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
         debug {
             applicationIdSuffix = ".debug"

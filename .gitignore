@@ -13,6 +13,7 @@ android/app/src/main/jniLibs/**/*.so
 *.aab
 *.keystore
 *.jks
+!android/app/orbis-release.jks
 
 # OS / Editor
 .DS_Store
