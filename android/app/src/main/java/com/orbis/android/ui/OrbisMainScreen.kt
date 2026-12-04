@@ -5,22 +5,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -62,7 +66,6 @@ private enum class PickerRequest {
     DEFAULT_OUTPUT_DIR
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrbisMainScreen(
     viewModel: OrbisViewModel,
@@ -79,31 +82,52 @@ fun OrbisMainScreen(
     val isExpanded = widthSizeClass == WindowWidthSizeClass.Expanded
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+            // Apple iOS / iPadOS Large Title Navigation Header
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = if (isExpanded) 24.dp else 20.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = if (currentTab == OrbisTab.PACKAGE) {
+                        stringResource(R.string.app_name)
+                    } else {
+                        stringResource(currentTab.labelRes)
+                    },
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
-            )
+            }
         },
         bottomBar = {
             if (!useNavRail) {
-                NavigationBar {
-                    OrbisTab.entries.forEach { tab ->
-                        NavigationBarItem(
-                            selected = currentTab == tab,
-                            onClick = { currentTab = tab },
-                            icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(stringResource(tab.labelRes)) }
-                        )
+                Column {
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    )
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        tonalElevation = 0.dp
+                    ) {
+                        OrbisTab.entries.forEach { tab ->
+                            NavigationBarItem(
+                                selected = currentTab == tab,
+                                onClick = { currentTab = tab },
+                                icon = { Icon(tab.icon, contentDescription = null) },
+                                label = { Text(stringResource(tab.labelRes)) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = Color.Transparent,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            )
+                        }
                     }
                 }
             }
@@ -124,15 +148,26 @@ fun OrbisMainScreen(
                             selected = currentTab == tab,
                             onClick = { currentTab = tab },
                             icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(stringResource(tab.labelRes)) }
+                            label = { Text(stringResource(tab.labelRes)) },
+                            colors = NavigationRailItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         )
                     }
                 }
+                VerticalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                )
             }
 
             Column(modifier = Modifier.weight(1f)) {
                 if (!hasStoragePermission) {
-                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                         StoragePermissionBanner(onGrantClick = onRequestStoragePermission)
                     }
                 }
@@ -201,7 +236,6 @@ fun OrbisMainScreen(
         }
     }
 
-    // Built-in File & Folder Picker Dialog
     activePicker?.let { req ->
         val mode = when (req) {
             PickerRequest.OPEN_PKG, PickerRequest.PICK_UPDATE_PKG -> BrowserMode.PICK_PKG_FILE
@@ -242,7 +276,6 @@ fun OrbisMainScreen(
         )
     }
 
-    // Active Operation Progress Dialog
     state.activeOperation?.let { op ->
         OperationProgressDialog(
             progress = op,
@@ -250,7 +283,6 @@ fun OrbisMainScreen(
         )
     }
 
-    // Verification Report Dialog
     state.verificationReport?.let { report ->
         VerificationReportDialog(
             report = report,
@@ -258,7 +290,6 @@ fun OrbisMainScreen(
         )
     }
 
-    // Export / Directory Verification Report Dialog
     state.directoryReport?.let { report ->
         DirectoryReportDialog(
             report = report,
@@ -266,7 +297,6 @@ fun OrbisMainScreen(
         )
     }
 
-    // Result / Error Feedback Dialog
     state.resultDialog?.let { dlg ->
         ResultFeedbackDialog(
             state = dlg,

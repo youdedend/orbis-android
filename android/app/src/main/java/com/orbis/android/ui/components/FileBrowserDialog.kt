@@ -20,10 +20,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -205,7 +205,7 @@ fun FileBrowserDialog(
                                     imageVector = when {
                                         file.isDirectory -> Icons.Rounded.Folder
                                         isPkg -> Icons.Rounded.Archive
-                                        else -> Icons.Rounded.InsertDriveFile
+                                        else -> Icons.AutoMirrored.Rounded.InsertDriveFile
                                     },
                                     contentDescription = null,
                                     tint = when {

@@ -11,90 +11,123 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// PlayStation / Orbis-inspired palette: Deep Midnight Navy + Luminous Electric Blue
-private val OrbisDarkColors = darkColorScheme(
-    primary = Color(0xFF4C9AFF),
-    onPrimary = Color(0xFF002454),
-    primaryContainer = Color(0xFF10356B),
-    onPrimaryContainer = Color(0xFFD6E6FF),
-    secondary = Color(0xFF38BDF8),
-    onSecondary = Color(0xFF003247),
-    secondaryContainer = Color(0xFF0D3D56),
-    onSecondaryContainer = Color(0xFFC9EEFF),
-    tertiary = Color(0xFF7DD3FC),
-    background = Color(0xFF090E1A),
-    onBackground = Color(0xFFE6ECF8),
-    surface = Color(0xFF0E1526),
-    onSurface = Color(0xFFE6ECF8),
-    surfaceVariant = Color(0xFF17223B),
-    onSurfaceVariant = Color(0xFFA8B6D1),
-    surfaceContainerLowest = Color(0xFF070B14),
-    surfaceContainerLow = Color(0xFF10182B),
-    surfaceContainer = Color(0xFF141E35),
-    surfaceContainerHigh = Color(0xFF1B2742),
-    surfaceContainerHighest = Color(0xFF233252),
-    outline = Color(0xFF344569),
-    outlineVariant = Color(0xFF212E4A),
-    error = Color(0xFFFF6B6B),
-    onError = Color(0xFF470000),
-    errorContainer = Color(0xFF5C1515),
-    onErrorContainer = Color(0xFFFFDAD6)
-)
+/**
+ * Apple HIG / iOS & iPadOS-inspired semantic accent colors for squircle badges and status indicators.
+ */
+object AppleColors {
+    val Blue = Color(0xFF0A84FF)
+    val BlueLight = Color(0xFF007AFF)
+    val Green = Color(0xFF30D158)
+    val Orange = Color(0xFFFF9F0A)
+    val Red = Color(0xFFFF453A)
+    val Indigo = Color(0xFF5E5CE6)
+    val Purple = Color(0xFFBF5AF2)
+    val Teal = Color(0xFF64D2FF)
+}
 
-private val OrbisLightColors = lightColorScheme(
-    primary = Color(0xFF0B57D0),
+// iOS / iPadOS True OLED Dark Grouped Palette
+private val AppleDarkColors = darkColorScheme(
+    primary = Color(0xFF0A84FF),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD8E7FF),
-    onPrimaryContainer = Color(0xFF001B44),
-    secondary = Color(0xFF0277BD),
+    primaryContainer = Color(0xFF003266),
+    onPrimaryContainer = Color(0xFFD6EAFF),
+    secondary = Color(0xFF5E5CE6),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFCDEEFF),
-    onSecondaryContainer = Color(0xFF002840),
-    tertiary = Color(0xFF006A6A),
-    background = Color(0xFFF4F7FC),
-    onBackground = Color(0xFF0F172A),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFE5ECF6),
-    onSurfaceVariant = Color(0xFF475569),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF8FAFE),
-    surfaceContainer = Color(0xFFEFF4FB),
-    surfaceContainerHigh = Color(0xFFE6EEF9),
-    surfaceContainerHighest = Color(0xFFDCE6F5),
-    outline = Color(0xFF94A3B8),
-    outlineVariant = Color(0xFFCBD5E1),
-    error = Color(0xFFBA1A1A),
+    secondaryContainer = Color(0xFF23224A),
+    onSecondaryContainer = Color(0xFFE0E0FF),
+    tertiary = Color(0xFF64D2FF),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFFFFFFF),
+    surface = Color(0xFF000000),
+    onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF1C1C1E),
+    onSurfaceVariant = Color(0xFF8E8E93),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF121214),
+    surfaceContainer = Color(0xFF1C1C1E),
+    surfaceContainerHigh = Color(0xFF2C2C2E),
+    surfaceContainerHighest = Color(0xFF3A3A3C),
+    outline = Color(0xFF48484A),
+    outlineVariant = Color(0xFF38383A),
+    error = Color(0xFFFF453A),
     onError = Color.White,
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002)
+    errorContainer = Color(0xFF3D1412),
+    onErrorContainer = Color(0xFFFFB4AB)
 )
 
-private val OrbisTypography = Typography(
+// iOS / iPadOS Crisp Grouped Light Palette
+private val AppleLightColors = lightColorScheme(
+    primary = Color(0xFF007AFF),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFDCEEFF),
+    onPrimaryContainer = Color(0xFF002B5C),
+    secondary = Color(0xFF5856D6),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE5E4FF),
+    onSecondaryContainer = Color(0xFF1D1B5E),
+    tertiary = Color(0xFF32ADE6),
+    background = Color(0xFFF2F2F7),
+    onBackground = Color(0xFF000000),
+    surface = Color(0xFFF2F2F7),
+    onSurface = Color(0xFF000000),
+    surfaceVariant = Color(0xFFE5E5EA),
+    onSurfaceVariant = Color(0xFF6C6C70),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF9F9FB),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFE5E5EA),
+    surfaceContainerHighest = Color(0xFFD1D1D6),
+    outline = Color(0xFFAEAEB2),
+    outlineVariant = Color(0xFFC6C6C8),
+    error = Color(0xFFFF3B30),
+    onError = Color.White,
+    errorContainer = Color(0xFFFFE5E4),
+    onErrorContainer = Color(0xFF5C0C08)
+)
+
+private val AppleTypography = Typography(
+    headlineMedium = TextStyle(
+        fontWeight = FontWeight.Bold,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.5).sp
+    ),
     headlineSmall = TextStyle(
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
-        lineHeight = 28.sp
+        lineHeight = 28.sp,
+        letterSpacing = (-0.3).sp
     ),
     titleLarge = TextStyle(
         fontWeight = FontWeight.SemiBold,
-        fontSize = 19.sp,
-        lineHeight = 25.sp
+        fontSize = 20.sp,
+        lineHeight = 25.sp,
+        letterSpacing = (-0.2).sp
     ),
     titleMedium = TextStyle(
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
-        lineHeight = 22.sp
+        lineHeight = 21.sp
     ),
     bodyMedium = TextStyle(
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
+        fontSize = 15.sp,
         lineHeight = 20.sp
+    ),
+    bodySmall = TextStyle(
+        fontWeight = FontWeight.Normal,
+        fontSize = 13.sp,
+        lineHeight = 18.sp
     ),
     labelLarge = TextStyle(
         fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
+        fontSize = 15.sp,
         lineHeight = 20.sp
+    ),
+    labelMedium = TextStyle(
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp
     )
 )
 
@@ -111,8 +144,8 @@ fun OrbisTheme(
         ThemePreference.LIGHT -> false
     }
     MaterialTheme(
-        colorScheme = if (dark) OrbisDarkColors else OrbisLightColors,
-        typography = OrbisTypography,
+        colorScheme = if (dark) AppleDarkColors else AppleLightColors,
+        typography = AppleTypography,
         content = content
     )
 }

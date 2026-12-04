@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Orbis</string>
-    <string name="app_subtitle">PS4 PKG Tools for Android</string>
+    <string name="app_subtitle">PS4 PKG Tools</string>
 
     <!-- Navigation -->
     <string name="nav_package">Package</string>
-    <string name="nav_game_folder">Game Folder</string>
+    <string name="nav_game_folder">Games</string>
     <string name="nav_settings">Settings</string>
 
     <!-- Storage permission -->
     <string name="storage_permission_title">All Files Access Required</string>
-    <string name="storage_permission_body">Orbis needs direct file access to memory-map large PS4 PKG files (4 GB+) and extract game folders cleanly.</string>
+    <string name="storage_permission_body">Orbis needs direct storage access to read large PS4 PKG files (4 GB+) and extract game folders cleanly.</string>
     <string name="storage_permission_grant">Grant Access</string>
     <string name="storage_permission_granted">Granted</string>
     <string name="storage_permission_missing">Not granted</string>
@@ -19,7 +19,8 @@
     <string name="open_pkg">Open PKG File</string>
     <string name="change_pkg">Change PKG</string>
     <string name="no_pkg_title">Inspect &amp; Extract PS4 PKG</string>
-    <string name="no_pkg_subtitle">Select any PS4 .pkg or FPKG file from your phone or tablet storage to view PARAM.SFO details, verify integrity, browse contents, or extract files.</string>
+    <string name="no_pkg_subtitle">Open any PS4 .pkg or FPKG file from your phone or tablet to view PARAM.SFO details, verify integrity, browse files, or extract.</string>
+    <string name="pkg_details_section">Package Details</string>
     <string name="title_id">Title ID</string>
     <string name="content_id">Content ID</string>
     <string name="app_version">App Version</string>
@@ -31,24 +32,31 @@
     <string name="warnings">Warnings</string>
 
     <!-- Passcode -->
-    <string name="passcode_label">32-character Passcode (Optional)</string>
-    <string name="passcode_unlock">Unlock with Passcode</string>
+    <string name="passcode_label">32-Character Passcode</string>
+    <string name="passcode_unlock">Unlock Package</string>
     <string name="passcode_hint">Enter 32 ASCII characters</string>
 
-    <!-- Extraction -->
-    <string name="extract_section">Extract Package</string>
-    <string name="destination_folder">Destination Folder</string>
-    <string name="folder_name">Output Subfolder Name</string>
+    <!-- Extraction & Tools -->
+    <string name="extract_section">Extraction</string>
+    <string name="tools_section">Inspect &amp; Verify</string>
+    <string name="destination_folder">Destination</string>
+    <string name="folder_name">Subfolder Name</string>
     <string name="resume_extraction">Resume unfinished extraction</string>
     <string name="extract_files">Extract Files</string>
-    <string name="browse_contents">Browse Contents</string>
-    <string name="verify_full">Full Integrity Check</string>
-    <string name="verify_metadata">Metadata Only Check</string>
+    <string name="browse_contents">Browse Package Contents</string>
+    <string name="browse_contents_sub">Search and extract individual files</string>
+    <string name="verify_full">Full Integrity Verification</string>
+    <string name="verify_full_sub">Verify PKG digests &amp; PFS MACs</string>
+    <string name="verify_metadata">Quick Metadata Verification</string>
+    <string name="verify_metadata_sub">Check header &amp; metadata digests only</string>
     <string name="choose_folder">Choose</string>
 
     <!-- Contents browser -->
-    <string name="contents_title">Package Contents</string>
-    <string name="search_files">Search files or folders…</string>
+    <string name="contents_title">Contents</string>
+    <string name="search_files">Search files or folders</string>
+    <string name="filter_all">All</string>
+    <string name="filter_pfs">PFS</string>
+    <string name="filter_metadata">sce_sys</string>
     <string name="selected_count">%1$d selected</string>
     <string name="extract_selected">Extract Selected</string>
     <string name="clear_selection">Clear</string>
@@ -56,28 +64,41 @@
 
     <!-- Verification -->
     <string name="verification_title">Verification Report</string>
+    <string name="verify_status_full_ok">Full Verification Passed</string>
+    <string name="verify_status_meta_ok">Metadata Verified</string>
+    <string name="verify_status_incomplete">Verification Incomplete</string>
+    <string name="verify_status_cancelled">Verification Cancelled</string>
+    <string name="verify_status_failed">Verification Failed</string>
+    <string name="verify_fpkg_note">0 errors found. A missing digest is normal for PS4 FPKG packages — this file is healthy and ready to extract.</string>
     <string name="digests_passed">PKG Digests Passed</string>
     <string name="macs_passed">PFS MACs Passed</string>
     <string name="checks_unavailable">Unavailable</string>
     <string name="checks_failed">Failed</string>
     <string name="files_checked">Files Checked</string>
 
+    <!-- Export Verification -->
+    <string name="export_verified_ok">Export Verified (SHA-256)</string>
+    <string name="export_verified_issues">Export Issues Found</string>
+
     <!-- Game Folder screen -->
     <string name="open_game_folder">Open Game Folder</string>
     <string name="change_folder">Change Folder</string>
-    <string name="no_folder_title">Manage Extracted PS4 Games</string>
-    <string name="no_folder_subtitle">Open an extracted base game folder (containing sce_sys) or an exported folder (.orbis-export.json) to install updates, roll back, or export a merged copy.</string>
+    <string name="no_folder_title">Manage PS4 Game Folders</string>
+    <string name="no_folder_subtitle">Open an extracted base game folder (with sce_sys) or an exported folder to install updates, roll back, or export a merged copy.</string>
     <string name="base_version">Base Version</string>
     <string name="active_version">Active Version</string>
-    <string name="install_mode">Mode</string>
+    <string name="install_mode">Install Mode</string>
     <string name="mode_separate">Separate (-UPDATE)</string>
     <string name="mode_merge">Merge into Base</string>
-    <string name="install_update_section">Install Full-File Update</string>
-    <string name="select_update_pkg">Select Update PKG</string>
-    <string name="check_update">Check Update</string>
+    <string name="install_update_section">Install Update</string>
+    <string name="select_update_pkg">Update PKG File</string>
+    <string name="check_update">Check Compatibility</string>
     <string name="install_update">Install Update</string>
+    <string name="files_changed">Files Changed</string>
+    <string name="required_space">Required Space</string>
+    <string name="available_space">Available Space</string>
     <string name="rollback_section">Rollback &amp; Recovery</string>
-    <string name="rollback_separate">Rollback Update (%1$s)</string>
+    <string name="rollback_separate">Rollback to %1$s</string>
     <string name="restore_base">Restore Original Base</string>
     <string name="recover_merge">Recover Interrupted Merge</string>
     <string name="export_section">Export Merged Game</string>
@@ -88,38 +109,38 @@
 
     <!-- Progress & Service -->
     <string name="cancel">Cancel</string>
-    <string name="close">Close</string>
+    <string name="close">Done</string>
     <string name="ok">OK</string>
-    <string name="operation_running">Running operation…</string>
-    <string name="operation_cancelled">Operation cancelled</string>
+    <string name="operation_running">Working…</string>
+    <string name="operation_cancelled">Cancelled</string>
     <string name="notif_channel_name">Orbis File Operations</string>
     <string name="notif_channel_desc">Shows progress while extracting, verifying, updating, or exporting PS4 PKG files.</string>
 
     <!-- File Browser -->
-    <string name="browse_pkg_title">Select PS4 PKG File</string>
+    <string name="browse_pkg_title">Select PKG File</string>
     <string name="browse_folder_title">Select Folder</string>
-    <string name="use_this_folder">Use This Folder</string>
+    <string name="use_this_folder">Select Folder</string>
     <string name="new_folder">New Folder</string>
     <string name="folder_name_prompt">Folder name</string>
     <string name="create">Create</string>
     <string name="empty_folder">Empty folder</string>
-    <string name="shortcut_internal">Internal</string>
+    <string name="shortcut_internal">Storage</string>
     <string name="shortcut_downloads">Downloads</string>
     <string name="shortcut_games">Games</string>
 
     <!-- Settings -->
     <string name="settings_appearance">Appearance &amp; Language</string>
-    <string name="theme_label">Theme</string>
-    <string name="theme_system">System</string>
+    <string name="theme_label">Appearance</string>
+    <string name="theme_system">Auto</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
     <string name="language_label">Language</string>
-    <string name="lang_system">System</string>
+    <string name="lang_system">Auto</string>
     <string name="lang_arabic">العربية</string>
     <string name="lang_english">English</string>
     <string name="settings_storage">Storage &amp; Defaults</string>
-    <string name="default_output_dir">Default Output Directory</string>
+    <string name="default_output_dir">Default Output Folder</string>
     <string name="settings_about">About Orbis</string>
-    <string name="about_description">Android port of Antti/orbis (originally by videobitva). Powered by native Rust libraries (orbis-pkg, orbis-pfs, orbis-cli) with ARMv8 hardware-accelerated AES &amp; SHA-256.</string>
-    <string name="license_info">Dual-licensed under MIT / Apache-2.0</string>
+    <string name="about_description">Android port of Antti/orbis (originally by videobitva). Powered by native Rust libraries with ARMv8 hardware-accelerated AES &amp; SHA-256.</string>
+    <string name="license_info">MIT / Apache-2.0 License</string>
 </resources>

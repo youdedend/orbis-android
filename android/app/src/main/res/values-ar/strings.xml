@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Orbis</string>
-    <string name="app_subtitle">أدوات ملفات PS4 PKG للأندرويد</string>
+    <string name="app_subtitle">أدوات ملفات PS4 PKG</string>
 
     <!-- Navigation -->
     <string name="nav_package">الحزمة</string>
-    <string name="nav_game_folder">مجلد اللعبة</string>
+    <string name="nav_game_folder">الألعاب</string>
     <string name="nav_settings">الإعدادات</string>
 
     <!-- Storage permission -->
-    <string name="storage_permission_title">مطلوب صلاحية الوصول لجميع الملفات</string>
+    <string name="storage_permission_title">صلاحية الوصول لجميع الملفات</string>
     <string name="storage_permission_body">يحتاج Orbis إلى وصول مباشر للملفات لقراءة ملفات PS4 PKG الضخمة (+4 غيغابايت) واستخراج مجلدات الألعاب بكفاءة.</string>
     <string name="storage_permission_grant">منح الصلاحية</string>
     <string name="storage_permission_granted">مفعّلة</string>
@@ -18,10 +18,11 @@
     <!-- Package screen -->
     <string name="open_pkg">فتح ملف PKG</string>
     <string name="change_pkg">تغيير الملف</string>
-    <string name="no_pkg_title">فحص واستخراج ملفات PS4 PKG</string>
-    <string name="no_pkg_subtitle">اختر أي ملف PS4 .pkg أو FPKG من ذاكرة الهاتف أو الجهاز اللوحي لعرض بيانات PARAM.SFO، فحص السلامة، تصفح المحتويات، أو استخراج الملفات.</string>
-    <string name="title_id">معرّف اللعبة (Title ID)</string>
-    <string name="content_id">معرّف المحتوى (Content ID)</string>
+    <string name="no_pkg_title">فحص واستخراج PS4 PKG</string>
+    <string name="no_pkg_subtitle">اختر أي ملف PS4 .pkg أو FPKG من ذاكرة الهاتف أو الجهاز اللوحي لعرض بيانات PARAM.SFO، فحص السلامة، تصفح المحتويات، أو الاستخراج.</string>
+    <string name="pkg_details_section">تفاصيل الحزمة</string>
+    <string name="title_id">معرّف اللعبة</string>
+    <string name="content_id">معرّف المحتوى</string>
     <string name="app_version">إصدار اللعبة</string>
     <string name="pkg_version">إصدار الحزمة</string>
     <string name="required_fw">النظام المطلوب</string>
@@ -31,24 +32,31 @@
     <string name="warnings">تحذيرات</string>
 
     <!-- Passcode -->
-    <string name="passcode_label">رمز فك التشفير - 32 حرفاً (اختياري)</string>
-    <string name="passcode_unlock">فتح القفل بالرمز</string>
+    <string name="passcode_label">رمز فك التشفير (32 حرفاً)</string>
+    <string name="passcode_unlock">فتح قفل الحزمة</string>
     <string name="passcode_hint">أدخل 32 حرفاً (ASCII)</string>
 
-    <!-- Extraction -->
-    <string name="extract_section">استخراج الحزمة</string>
+    <!-- Extraction & Tools -->
+    <string name="extract_section">الاستخراج</string>
+    <string name="tools_section">الفحص والتصفح</string>
     <string name="destination_folder">مجلد الوجهة</string>
     <string name="folder_name">اسم المجلد الفرعي</string>
     <string name="resume_extraction">استئناف استخراج غير مكتمل</string>
     <string name="extract_files">استخراج الملفات</string>
-    <string name="browse_contents">تصفح المحتويات</string>
+    <string name="browse_contents">تصفح محتويات الحزمة</string>
+    <string name="browse_contents_sub">بحث واستخراج ملفات أو مجلدات محددة</string>
     <string name="verify_full">فحص السلامة الكامل</string>
-    <string name="verify_metadata">فحص البيانات فقط</string>
+    <string name="verify_full_sub">التحقق من بصمات PKG و PFS MACs</string>
+    <string name="verify_metadata">فحص سريع للبيانات فقط</string>
+    <string name="verify_metadata_sub">التحقق من الترويسة والبيانات الأساسية</string>
     <string name="choose_folder">اختيار</string>
 
     <!-- Contents browser -->
-    <string name="contents_title">محتويات الحزمة</string>
-    <string name="search_files">ابحث في الملفات أو المجلدات…</string>
+    <string name="contents_title">المحتويات</string>
+    <string name="search_files">بحث في الملفات أو المجلدات</string>
+    <string name="filter_all">الكل</string>
+    <string name="filter_pfs">PFS</string>
+    <string name="filter_metadata">sce_sys</string>
     <string name="selected_count">تم تحديد %1$d</string>
     <string name="extract_selected">استخراج المحدد</string>
     <string name="clear_selection">إلغاء التحديد</string>
@@ -56,28 +64,41 @@
 
     <!-- Verification -->
     <string name="verification_title">تقرير فحص السلامة</string>
+    <string name="verify_status_full_ok">نجح الفحص الكامل</string>
+    <string name="verify_status_meta_ok">تم التحقق من البيانات</string>
+    <string name="verify_status_incomplete">الفحص غير مكتمل</string>
+    <string name="verify_status_cancelled">تم إلغاء الفحص</string>
+    <string name="verify_status_failed">فشل الفحص</string>
+    <string name="verify_fpkg_note">لا توجد أخطاء (0). غياب بصمة واحدة أمر طبيعي في ملفات FPKG — الملف سليم وجاهز للاستخراج.</string>
     <string name="digests_passed">بصمات PKG سليمة</string>
     <string name="macs_passed">تحققات PFS MAC سليمة</string>
     <string name="checks_unavailable">غير متاح</string>
-    <string name="checks_failed">فاشلة</string>
+    <string name="checks_failed">أخطاء</string>
     <string name="files_checked">الملفات المفحوصة</string>
+
+    <!-- Export Verification -->
+    <string name="export_verified_ok">تم التحقق من التصدير (SHA-256)</string>
+    <string name="export_verified_issues">توجد ملاحظات في التصدير</string>
 
     <!-- Game Folder screen -->
     <string name="open_game_folder">فتح مجلد لعبة</string>
     <string name="change_folder">تغيير المجلد</string>
-    <string name="no_folder_title">إدارة ألعاب PS4 المستخرجة</string>
-    <string name="no_folder_subtitle">افتح مجلد لعبة مستخرجة (يحتوي على sce_sys) أو مجلداً مصدّراً (.orbis-export.json) لتثبيت التحديثات أو التراجع أو تصدير نسخة مدمجة.</string>
+    <string name="no_folder_title">إدارة مجلدات ألعاب PS4</string>
+    <string name="no_folder_subtitle">افتح مجلد لعبة مستخرجة (يحتوي على sce_sys) أو مجلداً مصدّراً لتثبيت التحديثات أو التراجع أو تصدير نسخة مدمجة.</string>
     <string name="base_version">الإصدار الأساسي</string>
     <string name="active_version">الإصدار النشط</string>
     <string name="install_mode">وضع التثبيت</string>
     <string name="mode_separate">منفصل (-UPDATE)</string>
     <string name="mode_merge">دمج داخل اللعبة</string>
-    <string name="install_update_section">تثبيت تحديث كامل</string>
-    <string name="select_update_pkg">اختر ملف تحديث PKG</string>
-    <string name="check_update">فحص التحديث</string>
+    <string name="install_update_section">تثبيت تحديث</string>
+    <string name="select_update_pkg">ملف التحديث PKG</string>
+    <string name="check_update">فحص التوافق</string>
     <string name="install_update">تثبيت التحديث</string>
+    <string name="files_changed">الملفات المتغيرة</string>
+    <string name="required_space">المساحة المطلوبة</string>
+    <string name="available_space">المساحة المتاحة</string>
     <string name="rollback_section">التراجع والاستعادة</string>
-    <string name="rollback_separate">التراجع عن التحديث (%1$s)</string>
+    <string name="rollback_separate">التراجع إلى %1$s</string>
     <string name="restore_base">استعادة اللعبة الأصلية</string>
     <string name="recover_merge">استعادة دمج متوقف</string>
     <string name="export_section">تصدير نسخة مدمجة</string>
@@ -88,17 +109,17 @@
 
     <!-- Progress & Service -->
     <string name="cancel">إلغاء</string>
-    <string name="close">إغلاق</string>
+    <string name="close">تم</string>
     <string name="ok">حسناً</string>
     <string name="operation_running">جارٍ التنفيذ…</string>
-    <string name="operation_cancelled">تم إلغاء العملية</string>
+    <string name="operation_cancelled">تم الإلغاء</string>
     <string name="notif_channel_name">عمليات ملفات Orbis</string>
     <string name="notif_channel_desc">يعرض التقدم أثناء استخراج أو فحص أو تحديث أو تصدير ملفات PS4 PKG.</string>
 
     <!-- File Browser -->
-    <string name="browse_pkg_title">اختر ملف PS4 PKG</string>
+    <string name="browse_pkg_title">اختر ملف PKG</string>
     <string name="browse_folder_title">اختر مجلداً</string>
-    <string name="use_this_folder">اختيار هذا المجلد</string>
+    <string name="use_this_folder">اختيار المجلد</string>
     <string name="new_folder">مجلد جديد</string>
     <string name="folder_name_prompt">اسم المجلد</string>
     <string name="create">إنشاء</string>
@@ -110,16 +131,16 @@
     <!-- Settings -->
     <string name="settings_appearance">المظهر واللغة</string>
     <string name="theme_label">المظهر</string>
-    <string name="theme_system">النظام</string>
+    <string name="theme_system">تلقائي</string>
     <string name="theme_dark">داكن</string>
     <string name="theme_light">فاتح</string>
     <string name="language_label">اللغة</string>
-    <string name="lang_system">لغة النظام</string>
+    <string name="lang_system">تلقائي</string>
     <string name="lang_arabic">العربية</string>
     <string name="lang_english">English</string>
-    <string name="settings_storage">التخزين والإعدادات الافتراضية</string>
+    <string name="settings_storage">التخزين والإعدادات</string>
     <string name="default_output_dir">مجلد الاستخراج الافتراضي</string>
     <string name="settings_about">حول Orbis</string>
-    <string name="about_description">نسخة أندرويد من مشروع Antti/orbis (الأصل من videobitva). تعمل بمكتبات Rust أصلية (orbis-pkg, orbis-pfs, orbis-cli) مع تسريع عتادي لـ AES و SHA-256 على معالجات ARMv8.</string>
+    <string name="about_description">نسخة أندرويد من مشروع Antti/orbis (الأصل من videobitva). تعمل بمكتبات Rust أصلية مع تسريع عتادي لـ AES و SHA-256 على معالجات ARMv8.</string>
     <string name="license_info">مرخّص بموجب MIT / Apache-2.0</string>
 </resources>

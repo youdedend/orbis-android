@@ -16,29 +16,24 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -46,9 +41,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.orbis.android.R
 import com.orbis.android.nativebridge.GameFolderDto
+import com.orbis.android.ui.components.AppleActionRow
+import com.orbis.android.ui.components.AppleGroupedCard
+import com.orbis.android.ui.components.AppleHairlineDivider
+import com.orbis.android.ui.components.ApplePrimaryButton
+import com.orbis.android.ui.components.AppleSectionHeader
+import com.orbis.android.ui.components.AppleSegmentedControl
+import com.orbis.android.ui.components.AppleTintedButton
 import com.orbis.android.ui.components.MetadataRow
-import com.orbis.android.ui.components.PathPickerField
-import com.orbis.android.ui.components.SectionCard
+import com.orbis.android.ui.components.PathPickerRow
+import com.orbis.android.ui.theme.AppleColors
 import com.orbis.android.viewmodel.OrbisUiState
 import com.orbis.android.viewmodel.formatBytes
 
@@ -78,45 +80,47 @@ fun GameFolderScreen(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                GameStatusCard(
+                GameStatusSection(
                     folder = folder,
                     onChangeFolder = onPickGameFolder,
                     onRefresh = onRefresh,
                     onVerifyExportDir = onVerifyExportDir
                 )
                 if (!folder.isExport) {
-                    RollbackCard(folder = folder, onRollback = onRollback)
+                    RollbackSection(folder = folder, onRollback = onRollback)
                 }
+                Spacer(Modifier.height(16.dp))
             }
             if (!folder.isExport) {
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    UpdateInstallerCard(
+                    UpdateInstallerSection(
                         state = state,
                         onPickUpdatePkg = onPickUpdatePkg,
                         onMergeModeChange = onMergeModeChange,
                         onCheckUpdate = onCheckUpdate,
                         onInstallUpdate = onInstallUpdate
                     )
-                    ExportMergedCard(
+                    ExportMergedSection(
                         state = state,
                         onPickExportDir = onPickExportDir,
                         onResumeExportChange = onResumeExportChange,
                         onExportMerged = onExportMerged
                     )
+                    Spacer(Modifier.height(16.dp))
                 }
             }
         }
@@ -125,32 +129,32 @@ fun GameFolderScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            GameStatusCard(
+            GameStatusSection(
                 folder = folder,
                 onChangeFolder = onPickGameFolder,
                 onRefresh = onRefresh,
                 onVerifyExportDir = onVerifyExportDir
             )
             if (!folder.isExport) {
-                UpdateInstallerCard(
+                UpdateInstallerSection(
                     state = state,
                     onPickUpdatePkg = onPickUpdatePkg,
                     onMergeModeChange = onMergeModeChange,
                     onCheckUpdate = onCheckUpdate,
                     onInstallUpdate = onInstallUpdate
                 )
-                RollbackCard(folder = folder, onRollback = onRollback)
-                ExportMergedCard(
+                RollbackSection(folder = folder, onRollback = onRollback)
+                ExportMergedSection(
                     state = state,
                     onPickExportDir = onPickExportDir,
                     onResumeExportChange = onResumeExportChange,
                     onExportMerged = onExportMerged
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(20.dp))
         }
     }
 }
@@ -163,28 +167,21 @@ private fun EmptyGameFolderHero(onPickGameFolder: () -> Unit) {
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Card(
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        AppleGroupedCard {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 36.dp),
+                    .padding(horizontal = 24.dp, vertical = 38.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(84.dp)
-                        .clip(RoundedCornerShape(24.dp))
+                        .size(86.dp)
+                        .clip(RoundedCornerShape(22.dp))
                         .background(
                             Brush.linearGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.secondary,
-                                    MaterialTheme.colorScheme.primary
-                                )
+                                listOf(AppleColors.Indigo, AppleColors.Purple)
                             )
                         ),
                     contentAlignment = Alignment.Center
@@ -192,7 +189,7 @@ private fun EmptyGameFolderHero(onPickGameFolder: () -> Unit) {
                     Icon(
                         imageVector = Icons.Rounded.FolderSpecial,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
+                        tint = Color.White,
                         modifier = Modifier.size(44.dp)
                     )
                 }
@@ -207,168 +204,174 @@ private fun EmptyGameFolderHero(onPickGameFolder: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(4.dp))
-                Button(
-                    onClick = onPickGameFolder,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.height(50.dp)
-                ) {
-                    Icon(Icons.Rounded.FolderSpecial, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.open_game_folder))
-                }
+                Spacer(Modifier.height(6.dp))
+                ApplePrimaryButton(
+                    text = stringResource(R.string.open_game_folder),
+                    icon = Icons.Rounded.FolderSpecial,
+                    onClick = onPickGameFolder
+                )
             }
         }
     }
 }
 
 @Composable
-private fun GameStatusCard(
+private fun GameStatusSection(
     folder: GameFolderDto,
     onChangeFolder: () -> Unit,
     onRefresh: () -> Unit,
     onVerifyExportDir: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-    ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (folder.isExport) {
-                            folder.exportSummary?.titleId?.ifBlank { "Exported Game" } ?: "Exported Game"
-                        } else {
-                            folder.status?.titleId ?: "Game Folder"
-                        },
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                    Text(
-                        text = folder.path,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                IconButton(onClick = onRefresh) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.refresh))
-                }
+    AppleGroupedCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (folder.isExport) {
+                        folder.exportSummary?.titleId?.ifBlank { "Exported Game" } ?: "Exported Game"
+                    } else {
+                        folder.status?.titleId ?: "Game Folder"
+                    },
+                    style = MaterialTheme.typography.titleLarge
+                )
+                Text(
+                    text = folder.path,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
+            IconButton(onClick = onRefresh) {
+                Icon(
+                    Icons.Rounded.Refresh,
+                    contentDescription = stringResource(R.string.refresh),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+        AppleHairlineDivider()
 
-            Spacer(Modifier.height(10.dp))
-            if (folder.isExport) {
-                val summary = folder.exportSummary
-                MetadataRow("Manifest", if (summary?.complete == true) "Complete" else "Incomplete")
-                summary?.error?.let { err ->
-                    Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = onVerifyExportDir,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(Icons.Rounded.Verified, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.verify_export_dir))
-                }
-            } else {
-                folder.status?.let { st ->
-                    MetadataRow(stringResource(R.string.title_id), st.titleId, monospace = true)
-                    MetadataRow(stringResource(R.string.base_version), st.baseVersion, monospace = true)
-                    MetadataRow(
-                        stringResource(R.string.active_version),
-                        st.activeVersion ?: st.baseVersion,
-                        monospace = true
-                    )
-                    MetadataRow(stringResource(R.string.install_mode), st.mode)
-                    if (st.issues.isNotEmpty()) {
-                        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        if (folder.isExport) {
+            val summary = folder.exportSummary
+            MetadataRow("Manifest", if (summary?.complete == true) "Complete" else "Incomplete", showDivider = false)
+            summary?.error?.let { err ->
+                Text(
+                    err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppleColors.Red,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ApplePrimaryButton(
+                    text = stringResource(R.string.verify_export_dir),
+                    icon = Icons.Rounded.Verified,
+                    onClick = onVerifyExportDir
+                )
+                AppleTintedButton(
+                    text = stringResource(R.string.change_folder),
+                    onClick = onChangeFolder
+                )
+            }
+        } else {
+            folder.status?.let { st ->
+                MetadataRow(stringResource(R.string.title_id), st.titleId, monospace = true)
+                MetadataRow(stringResource(R.string.base_version), st.baseVersion, monospace = true)
+                MetadataRow(
+                    stringResource(R.string.active_version),
+                    st.activeVersion ?: st.baseVersion,
+                    monospace = true
+                )
+                MetadataRow(stringResource(R.string.install_mode), st.mode, showDivider = false)
+                if (st.issues.isNotEmpty()) {
+                    AppleHairlineDivider()
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         st.issues.forEach { issue ->
-                            Text("• $issue", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            Text("• $issue", style = MaterialTheme.typography.bodySmall, color = AppleColors.Red)
                         }
                     }
                 }
             }
-
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = onChangeFolder,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text(stringResource(R.string.change_folder))
+            Column(modifier = Modifier.padding(16.dp)) {
+                AppleTintedButton(
+                    text = stringResource(R.string.change_folder),
+                    onClick = onChangeFolder
+                )
             }
         }
     }
 }
 
 @Composable
-private fun UpdateInstallerCard(
+private fun UpdateInstallerSection(
     state: OrbisUiState,
     onPickUpdatePkg: () -> Unit,
     onMergeModeChange: (Boolean) -> Unit,
     onCheckUpdate: () -> Unit,
     onInstallUpdate: () -> Unit
 ) {
-    SectionCard(title = stringResource(R.string.install_update_section), icon = Icons.Rounded.SystemUpdateAlt) {
-        PathPickerField(
-            label = stringResource(R.string.select_update_pkg),
-            path = state.updatePkgPath,
-            onPickClick = onPickUpdatePkg
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = !state.updateMergeMode,
-                onClick = { onMergeModeChange(false) },
-                label = { Text(stringResource(R.string.mode_separate)) }
+    Column {
+        AppleSectionHeader(stringResource(R.string.install_update_section))
+        AppleGroupedCard {
+            PathPickerRow(
+                label = stringResource(R.string.select_update_pkg),
+                path = state.updatePkgPath,
+                iconColor = AppleColors.Indigo,
+                onPickClick = onPickUpdatePkg
             )
-            FilterChip(
-                selected = state.updateMergeMode,
-                onClick = { onMergeModeChange(true) },
-                label = { Text(stringResource(R.string.mode_merge)) }
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        FilledTonalButton(
-            onClick = onCheckUpdate,
-            enabled = state.updatePkgPath.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Text(stringResource(R.string.check_update))
-        }
-
-        state.updatePlan?.let { plan ->
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider()
-            Spacer(Modifier.height(8.dp))
-            MetadataRow("Version", "${plan.currentVersion} → ${plan.updateVersion}", monospace = true)
-            MetadataRow("Files changed", plan.files.size.toString(), monospace = true)
-            MetadataRow("Required space", formatBytes(plan.requiredFreeBytes), monospace = true)
-            MetadataRow("Available space", formatBytes(plan.availableBytes), monospace = true)
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = onInstallUpdate,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(14.dp)
+            AppleHairlineDivider(insetStart = true)
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.install_update))
+                AppleSegmentedControl(
+                    options = listOf(
+                        stringResource(R.string.mode_separate),
+                        stringResource(R.string.mode_merge)
+                    ),
+                    selectedIndex = if (state.updateMergeMode) 1 else 0,
+                    onSelect = { onMergeModeChange(it == 1) }
+                )
+                AppleTintedButton(
+                    text = stringResource(R.string.check_update),
+                    enabled = state.updatePkgPath.isNotBlank(),
+                    onClick = onCheckUpdate
+                )
+            }
+
+            state.updatePlan?.let { plan ->
+                AppleHairlineDivider()
+                MetadataRow("Version", "${plan.currentVersion} → ${plan.updateVersion}", monospace = true)
+                MetadataRow(stringResource(R.string.files_changed), plan.files.size.toString(), monospace = true)
+                MetadataRow(stringResource(R.string.required_space), formatBytes(plan.requiredFreeBytes), monospace = true)
+                MetadataRow(
+                    stringResource(R.string.available_space),
+                    formatBytes(plan.availableBytes),
+                    monospace = true,
+                    showDivider = false
+                )
+                Column(modifier = Modifier.padding(16.dp)) {
+                    ApplePrimaryButton(
+                        text = stringResource(R.string.install_update),
+                        icon = Icons.Rounded.SystemUpdateAlt,
+                        onClick = onInstallUpdate
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun RollbackCard(
+private fun RollbackSection(
     folder: GameFolderDto,
     onRollback: (String) -> Unit
 ) {
@@ -376,79 +379,87 @@ private fun RollbackCard(
     val hasSeparate = folder.canRollbackSeparate
     val hasMergedRestore = st.mode == "merge" && st.rollback != "none"
     val needsRecovery = st.pendingRecovery
-
     if (!hasSeparate && !hasMergedRestore && !needsRecovery) return
 
-    SectionCard(title = stringResource(R.string.rollback_section), icon = Icons.Rounded.History) {
-        if (hasSeparate) {
-            OutlinedButton(
-                onClick = { onRollback("separate") },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text(stringResource(R.string.rollback_separate, folder.rollbackTargetVersion ?: st.baseVersion))
+    Column {
+        AppleSectionHeader(stringResource(R.string.rollback_section))
+        AppleGroupedCard {
+            var needsDivider = false
+            if (hasSeparate) {
+                AppleActionRow(
+                    icon = Icons.Rounded.History,
+                    iconColor = AppleColors.Orange,
+                    title = stringResource(R.string.rollback_separate, folder.rollbackTargetVersion ?: st.baseVersion),
+                    onClick = { onRollback("separate") }
+                )
+                needsDivider = true
             }
-        }
-        if (hasMergedRestore) {
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = { onRollback("restore_merged") },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text(stringResource(R.string.restore_base))
+            if (hasMergedRestore) {
+                if (needsDivider) AppleHairlineDivider(insetStart = true)
+                AppleActionRow(
+                    icon = Icons.Rounded.History,
+                    iconColor = AppleColors.Orange,
+                    title = stringResource(R.string.restore_base),
+                    onClick = { onRollback("restore_merged") }
+                )
+                needsDivider = true
             }
-        }
-        if (needsRecovery) {
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = { onRollback("recover") },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text(stringResource(R.string.recover_merge))
+            if (needsRecovery) {
+                if (needsDivider) AppleHairlineDivider(insetStart = true)
+                AppleActionRow(
+                    icon = Icons.Rounded.History,
+                    iconColor = AppleColors.Red,
+                    title = stringResource(R.string.recover_merge),
+                    onClick = { onRollback("recover") }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ExportMergedCard(
+private fun ExportMergedSection(
     state: OrbisUiState,
     onPickExportDir: () -> Unit,
     onResumeExportChange: (Boolean) -> Unit,
     onExportMerged: () -> Unit
 ) {
-    SectionCard(title = stringResource(R.string.export_section), icon = Icons.Rounded.DriveFileMove) {
-        PathPickerField(
-            label = stringResource(R.string.destination_folder),
-            path = state.exportOutputDir,
-            onPickClick = onPickExportDir
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = stringResource(R.string.resume_export),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f)
+    Column {
+        AppleSectionHeader(stringResource(R.string.export_section))
+        AppleGroupedCard {
+            PathPickerRow(
+                label = stringResource(R.string.destination_folder),
+                path = state.exportOutputDir,
+                iconColor = AppleColors.Green,
+                onPickClick = onPickExportDir
             )
-            Switch(checked = state.resumeExport, onCheckedChange = onResumeExportChange)
-        }
-        Spacer(Modifier.height(10.dp))
-        Button(
-            onClick = onExportMerged,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Icon(Icons.Rounded.DriveFileMove, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.export_and_verify))
+            AppleHairlineDivider(insetStart = true)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.resume_export),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = state.resumeExport,
+                    onCheckedChange = onResumeExportChange,
+                    colors = SwitchDefaults.colors(checkedTrackColor = AppleColors.Green)
+                )
+            }
+            Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {
+                ApplePrimaryButton(
+                    text = stringResource(R.string.export_and_verify),
+                    icon = Icons.AutoMirrored.Rounded.DriveFileMove,
+                    onClick = onExportMerged
+                )
+            }
         }
     }
 }
