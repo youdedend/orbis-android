@@ -1,0 +1,4 @@
+# Enable runtime AES detection on aarch64 (including Android).
+# The crate falls back to software on CPUs without AES instructions.
+[target.'cfg(all(target_arch = "aarch64", any(target_os = "macos", target_os = "linux", target_os = "android")))']
+rustflags = ["--cfg", "aes_armv8"]

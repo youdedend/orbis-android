@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Orbis</string>
+    <string name="app_subtitle">PS4 PKG Tools for Android</string>
+
+    <!-- Navigation -->
+    <string name="nav_package">Package</string>
+    <string name="nav_game_folder">Game Folder</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Storage permission -->
+    <string name="storage_permission_title">All Files Access Required</string>
+    <string name="storage_permission_body">Orbis needs direct file access to memory-map large PS4 PKG files (4 GB+) and extract game folders cleanly.</string>
+    <string name="storage_permission_grant">Grant Access</string>
+    <string name="storage_permission_granted">Granted</string>
+    <string name="storage_permission_missing">Not granted</string>
+
+    <!-- Package screen -->
+    <string name="open_pkg">Open PKG File</string>
+    <string name="change_pkg">Change PKG</string>
+    <string name="no_pkg_title">Inspect &amp; Extract PS4 PKG</string>
+    <string name="no_pkg_subtitle">Select any PS4 .pkg or FPKG file from your phone or tablet storage to view PARAM.SFO details, verify integrity, browse contents, or extract files.</string>
+    <string name="title_id">Title ID</string>
+    <string name="content_id">Content ID</string>
+    <string name="app_version">App Version</string>
+    <string name="pkg_version">PKG Version</string>
+    <string name="required_fw">Required Firmware</string>
+    <string name="region">Region</string>
+    <string name="size">Size</string>
+    <string name="entries">Metadata Entries</string>
+    <string name="warnings">Warnings</string>
+
+    <!-- Passcode -->
+    <string name="passcode_label">32-character Passcode (Optional)</string>
+    <string name="passcode_unlock">Unlock with Passcode</string>
+    <string name="passcode_hint">Enter 32 ASCII characters</string>
+
+    <!-- Extraction -->
+    <string name="extract_section">Extract Package</string>
+    <string name="destination_folder">Destination Folder</string>
+    <string name="folder_name">Output Subfolder Name</string>
+    <string name="resume_extraction">Resume unfinished extraction</string>
+    <string name="extract_files">Extract Files</string>
+    <string name="browse_contents">Browse Contents</string>
+    <string name="verify_full">Full Integrity Check</string>
+    <string name="verify_metadata">Metadata Only Check</string>
+    <string name="choose_folder">Choose</string>
+
+    <!-- Contents browser -->
+    <string name="contents_title">Package Contents</string>
+    <string name="search_files">Search files or folders…</string>
+    <string name="selected_count">%1$d selected</string>
+    <string name="extract_selected">Extract Selected</string>
+    <string name="clear_selection">Clear</string>
+    <string name="back">Back</string>
+
+    <!-- Verification -->
+    <string name="verification_title">Verification Report</string>
+    <string name="digests_passed">PKG Digests Passed</string>
+    <string name="macs_passed">PFS MACs Passed</string>
+    <string name="checks_unavailable">Unavailable</string>
+    <string name="checks_failed">Failed</string>
+    <string name="files_checked">Files Checked</string>
+
+    <!-- Game Folder screen -->
+    <string name="open_game_folder">Open Game Folder</string>
+    <string name="change_folder">Change Folder</string>
+    <string name="no_folder_title">Manage Extracted PS4 Games</string>
+    <string name="no_folder_subtitle">Open an extracted base game folder (containing sce_sys) or an exported folder (.orbis-export.json) to install updates, roll back, or export a merged copy.</string>
+    <string name="base_version">Base Version</string>
+    <string name="active_version">Active Version</string>
+    <string name="install_mode">Mode</string>
+    <string name="mode_separate">Separate (-UPDATE)</string>
+    <string name="mode_merge">Merge into Base</string>
+    <string name="install_update_section">Install Full-File Update</string>
+    <string name="select_update_pkg">Select Update PKG</string>
+    <string name="check_update">Check Update</string>
+    <string name="install_update">Install Update</string>
+    <string name="rollback_section">Rollback &amp; Recovery</string>
+    <string name="rollback_separate">Rollback Update (%1$s)</string>
+    <string name="restore_base">Restore Original Base</string>
+    <string name="recover_merge">Recover Interrupted Merge</string>
+    <string name="export_section">Export Merged Game</string>
+    <string name="export_and_verify">Export &amp; Verify (SHA-256)</string>
+    <string name="resume_export">Resume interrupted export</string>
+    <string name="verify_export_dir">Verify Exported Folder</string>
+    <string name="refresh">Refresh</string>
+
+    <!-- Progress & Service -->
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="ok">OK</string>
+    <string name="operation_running">Running operation…</string>
+    <string name="operation_cancelled">Operation cancelled</string>
+    <string name="notif_channel_name">Orbis File Operations</string>
+    <string name="notif_channel_desc">Shows progress while extracting, verifying, updating, or exporting PS4 PKG files.</string>
+
+    <!-- File Browser -->
+    <string name="browse_pkg_title">Select PS4 PKG File</string>
+    <string name="browse_folder_title">Select Folder</string>
+    <string name="use_this_folder">Use This Folder</string>
+    <string name="new_folder">New Folder</string>
+    <string name="folder_name_prompt">Folder name</string>
+    <string name="create">Create</string>
+    <string name="empty_folder">Empty folder</string>
+    <string name="shortcut_internal">Internal</string>
+    <string name="shortcut_downloads">Downloads</string>
+    <string name="shortcut_games">Games</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">Appearance &amp; Language</string>
+    <string name="theme_label">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+    <string name="language_label">Language</string>
+    <string name="lang_system">System</string>
+    <string name="lang_arabic">العربية</string>
+    <string name="lang_english">English</string>
+    <string name="settings_storage">Storage &amp; Defaults</string>
+    <string name="default_output_dir">Default Output Directory</string>
+    <string name="settings_about">About Orbis</string>
+    <string name="about_description">Android port of Antti/orbis (originally by videobitva). Powered by native Rust libraries (orbis-pkg, orbis-pfs, orbis-cli) with ARMv8 hardware-accelerated AES &amp; SHA-256.</string>
+    <string name="license_info">Dual-licensed under MIT / Apache-2.0</string>
+</resources>

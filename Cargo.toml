@@ -1,0 +1,31 @@
+[workspace]
+resolver = "3"
+members = [
+    "rust/orbis-integrity",
+    "rust/orbis-pfs",
+    "rust/orbis-pkg",
+    "rust/orbis-cli",
+    "rust/orbis-android-jni",
+]
+default-members = ["rust/orbis-android-jni"]
+
+[workspace.package]
+authors = ["videobitva", "Andrii Dmytrenko", "Orbis Android Contributors"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/youdedend/orbis-android"
+
+[workspace.dependencies]
+orbis-integrity = { version = "0.1.0", path = "rust/orbis-integrity" }
+orbis-pfs = { version = "0.1.0", path = "rust/orbis-pfs" }
+orbis-pkg = { version = "0.1.0", path = "rust/orbis-pkg" }
+orbis-cli = { version = "0.6.0", path = "rust/orbis-cli", default-features = false }
+aes = { version = "0.8.4" }
+sha2 = { version = "0.10.9" }
+snafu = { version = "0.8.9" }
+zerocopy = { version = "0.8.38" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+opt-level = 3
+strip = "symbols"

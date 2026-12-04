@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer luminous ring -->
+    <path
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="4.5"
+        android:fillColor="#00000000"
+        android:pathData="M54,23 A31,31 0 1,1 53.99,23 Z" />
+    <!-- Isometric PS4 PKG cube -->
+    <path
+        android:fillColor="#2979FF"
+        android:pathData="M54,34 L72,44 L54,54 L36,44 Z" />
+    <path
+        android:fillColor="#1565C0"
+        android:pathData="M36,44 L54,54 L54,74 L36,64 Z" />
+    <path
+        android:fillColor="#60A5FA"
+        android:pathData="M72,44 L54,54 L54,74 L72,64 Z" />
+    <!-- Center sparkle dot -->
+    <path
+        android:fillColor="#E0F2FE"
+        android:pathData="M54,41 A3,3 0 1,1 53.99,41 Z" />
+</vector>
