@@ -119,6 +119,8 @@ fn open_regular(path: &Path) -> Result<std::fs::File, OpenPkgError> {
 
 unsafe fn map_pkg(file: &std::fs::File) -> Result<MappedPackage, OpenPkgError> {
     let raw = unsafe { memmap2::Mmap::map(file).context(MmapFileSnafu)? };
+    #[cfg(unix)]
+    let _ = raw.advise(memmap2::Advice::Sequential);
     orbis_pkg::Pkg::parse(raw).context(ParsePkgSnafu)
 }
 

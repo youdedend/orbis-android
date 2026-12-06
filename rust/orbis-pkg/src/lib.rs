@@ -155,6 +155,11 @@ impl<R: AsRef<[u8]>> Pkg<R> {
         &self.header
     }
 
+    /// Returns a reference to the underlying backing buffer.
+    pub fn raw(&self) -> &R {
+        &self.raw
+    }
+
     /// Returns the number of entries in the PKG.
     #[must_use]
     pub fn entry_count(&self) -> usize {

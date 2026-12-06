@@ -812,9 +812,11 @@ name = "orbis-android-jni"
 version = "0.1.0"
 dependencies = [
  "jni",
+ "libc",
  "orbis-cli",
  "orbis-integrity",
  "orbis-pkg",
+ "rayon",
  "serde",
  "serde_json",
  "zeroize",

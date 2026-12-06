@@ -13,8 +13,8 @@ android {
         applicationId = "com.orbis.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.6.0-android.5"
+        versionCode = 6
+        versionName = "0.6.0-android.6"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")

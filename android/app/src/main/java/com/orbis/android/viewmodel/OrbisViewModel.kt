@@ -403,6 +403,9 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
         // Poll Rust atomic progress cleanly from Kotlin (zero JNI calls from Rayon worker threads!)
         val poller = viewModelScope.launch(Dispatchers.IO) {
             var lastNotifTime = 0L
+            var lastLogTime = 0L
+            val am = app.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            val memInfo = android.app.ActivityManager.MemoryInfo()
             while (isActive) {
                 delay(150L)
                 val snap = repo.pollProgress(opId) ?: continue
@@ -430,6 +433,17 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
                     runCatching {
                         OrbisOperationService.update(app, title, subtitle, snap.bytesDone, snap.bytesTotal)
                     }
+                }
+                if (now - lastLogTime >= 10_000L) {
+                    lastLogTime = now
+                    val availRam = if (am != null) {
+                        am.getMemoryInfo(memInfo)
+                        formatBytes(memInfo.availMem)
+                    } else "?"
+                    OrbisLogger.info(
+                        "PROGRESS",
+                        "${snap.phase} | ${formatBytes(snap.bytesDone)} / ${formatBytes(snap.bytesTotal)} | ${formatBytes(speed)}/s | availRAM=$availRam | item=${snap.currentItem}"
+                    )
                 }
             }
         }

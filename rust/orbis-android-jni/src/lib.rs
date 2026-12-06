@@ -89,13 +89,71 @@ impl Drop for OpGuard {
     }
 }
 
+static RAYON_INIT: OnceLock<()> = OnceLock::new();
+
+fn ensure_rayon_pool() {
+    RAYON_INIT.get_or_init(|| {
+        // Cap worker threads on mobile so multi-GB extractions saturate UFS
+        // without flooding dirty page cache or triggering Android lmkd SIGKILL.
+        let _ = rayon::ThreadPoolBuilder::new().num_threads(3).build_global();
+    });
+}
+
+const EVICT_INTERVAL_BYTES: u64 = 128 * 1024 * 1024; // 128 MiB
+
 struct AtomicProgress {
     state: Arc<OpState>,
+    mmap_ptr: AtomicU64,
+    mmap_len: AtomicU64,
+    last_evicted: AtomicU64,
 }
 
 impl AtomicProgress {
     fn new(state: Arc<OpState>) -> Self {
-        Self { state }
+        Self {
+            state,
+            mmap_ptr: AtomicU64::new(0),
+            mmap_len: AtomicU64::new(0),
+            last_evicted: AtomicU64::new(0),
+        }
+    }
+
+    /// Attach a read-only `Mmap` range so clean file-backed pages are periodically
+    /// released with `MADV_DONTNEED`, preventing Android `lmkd` from killing the app
+    /// on multi-dozen-GB PS4 PKG files.
+    fn attach_mmap(&self, pkg: &MappedPackage) {
+        let slice = pkg.raw().as_ref();
+        self.mmap_ptr.store(slice.as_ptr() as usize as u64, Ordering::Release);
+        self.mmap_len.store(slice.len() as u64, Ordering::Release);
+    }
+
+    fn detach_mmap(&self) {
+        self.mmap_ptr.store(0, Ordering::Release);
+        self.mmap_len.store(0, Ordering::Release);
+    }
+
+    fn maybe_evict_mmap(&self, total_done: u64) {
+        let len = self.mmap_len.load(Ordering::Acquire);
+        let ptr = self.mmap_ptr.load(Ordering::Acquire);
+        if ptr == 0 || len == 0 {
+            return;
+        }
+        let prev = self.last_evicted.load(Ordering::Relaxed);
+        if total_done.saturating_sub(prev) >= EVICT_INTERVAL_BYTES
+            && self
+                .last_evicted
+                .compare_exchange(prev, total_done, Ordering::AcqRel, Ordering::Relaxed)
+                .is_ok()
+        {
+            #[cfg(unix)]
+            unsafe {
+                libc::madvise(
+                    ptr as usize as *mut libc::c_void,
+                    len as usize,
+                    libc::MADV_DONTNEED,
+                );
+            }
+        }
     }
 }
 
@@ -111,7 +169,8 @@ impl ExtractProgress for AtomicProgress {
     }
 
     fn bytes_processed(&self, bytes: u64) {
-        self.state.bytes_done.fetch_add(bytes, Ordering::Relaxed);
+        let done = self.state.bytes_done.fetch_add(bytes, Ordering::Relaxed) + bytes;
+        self.maybe_evict_mmap(done);
     }
 
     fn is_cancelled(&self) -> bool {
@@ -499,36 +558,42 @@ fn extract_impl(
     paths: &[String],
     progress: &AtomicProgress,
 ) -> AnyResult<ExtractResultDto> {
+    ensure_rayon_pool();
     let mut pkg = open_package(path, passcode)?;
-    if scope != ExtractionScope::Metadata {
-        progress.phase("Preparing PFS filesystem");
-        orbis_cli::prepare_filesystem(&mut pkg)?;
-    }
-    progress.phase("Extracting files");
-    let report = PkgExtractor::new(&pkg, progress, false)
-        .with_resume(resume)
-        .extract_paths(output, scope, paths)?;
-    let incomplete = !report.skipped.is_empty();
-    let is_base_game = paths.is_empty()
-        && !incomplete
-        && install::base_metadata(output)
-            .is_ok_and(|base| base.content_id == pkg.header().content_id().as_str());
-    Ok(ExtractResultDto {
-        files: report.files,
-        bytes: report.bytes,
-        skipped_count: report.skipped.len(),
-        skipped: report
-            .skipped
-            .into_iter()
-            .map(|s| SkippedItemDto {
-                path: s.path,
-                reason: s.reason,
-            })
-            .collect(),
-        incomplete,
-        output_dir: output.to_string_lossy().into_owned(),
-        is_base_game,
-    })
+    progress.attach_mmap(&pkg);
+    let result = (|| -> AnyResult<ExtractResultDto> {
+        if scope != ExtractionScope::Metadata {
+            progress.phase("Preparing PFS filesystem");
+            orbis_cli::prepare_filesystem(&mut pkg)?;
+        }
+        progress.phase("Extracting files");
+        let report = PkgExtractor::new(&pkg, progress, false)
+            .with_resume(resume)
+            .extract_paths(output, scope, paths)?;
+        let incomplete = !report.skipped.is_empty();
+        let is_base_game = paths.is_empty()
+            && !incomplete
+            && install::base_metadata(output)
+                .is_ok_and(|base| base.content_id == pkg.header().content_id().as_str());
+        Ok(ExtractResultDto {
+            files: report.files,
+            bytes: report.bytes,
+            skipped_count: report.skipped.len(),
+            skipped: report
+                .skipped
+                .into_iter()
+                .map(|s| SkippedItemDto {
+                    path: s.path,
+                    reason: s.reason,
+                })
+                .collect(),
+            incomplete,
+            output_dir: output.to_string_lossy().into_owned(),
+            is_base_game,
+        })
+    })();
+    progress.detach_mmap();
+    result
 }
 
 #[derive(Serialize)]
@@ -575,38 +640,44 @@ fn verify_pkg_impl(
         if progress.is_cancelled() {
             return Err(ExtractError::Cancelled.into());
         }
+        ensure_rayon_pool();
         progress.phase("Opening package");
         let mut pkg = open_package(path, passcode)?;
-        if !metadata_only {
-            let _ = pkg.load_pfs_key();
-        }
-        progress.phase(if metadata_only {
-            "Verifying metadata digests"
-        } else {
-            "Verifying full package integrity"
-        });
-        let extractor = PkgExtractor::new(&pkg, progress, false);
-        extractor.verify_integrity_with(metadata_only, |layer, check| {
-            match check.status {
-                IntegrityStatus::Passed if layer == "pkg" => report.digests += check.count,
-                IntegrityStatus::Passed => report.macs += check.count,
-                IntegrityStatus::Unavailable => {
-                    report.unavailable += check.count;
-                    let reason = check.reason.map_or("unknown", |r| r.as_str());
-                    *report
-                        .unavailable_reasons
-                        .entry(format!("{layer}: {reason}"))
-                        .or_default() += check.count;
-                }
-                IntegrityStatus::Failed => report.failed += check.count,
-                IntegrityStatus::NotApplicable => {}
+        progress.attach_mmap(&pkg);
+        let verify_res = (|| -> AnyResult<orbis_cli::ExtractionReport> {
+            if !metadata_only {
+                let _ = pkg.load_pfs_key();
             }
-            Ok(())
-        })?;
-        Ok(extractor.verify(&ExtractOptions {
-            metadata_only,
-            paths: Vec::new(),
-        })?)
+            progress.phase(if metadata_only {
+                "Verifying metadata digests"
+            } else {
+                "Verifying full package integrity"
+            });
+            let extractor = PkgExtractor::new(&pkg, progress, false);
+            extractor.verify_integrity_with(metadata_only, |layer, check| {
+                match check.status {
+                    IntegrityStatus::Passed if layer == "pkg" => report.digests += check.count,
+                    IntegrityStatus::Passed => report.macs += check.count,
+                    IntegrityStatus::Unavailable => {
+                        report.unavailable += check.count;
+                        let reason = check.reason.map_or("unknown", |r| r.as_str());
+                        *report
+                            .unavailable_reasons
+                            .entry(format!("{layer}: {reason}"))
+                            .or_default() += check.count;
+                    }
+                    IntegrityStatus::Failed => report.failed += check.count,
+                    IntegrityStatus::NotApplicable => {}
+                }
+                Ok(())
+            })?;
+            Ok(extractor.verify(&ExtractOptions {
+                metadata_only,
+                paths: Vec::new(),
+            })?)
+        })();
+        progress.detach_mmap();
+        verify_res
     })();
 
     match result {
@@ -728,20 +799,26 @@ fn install_update_impl(
     } else {
         install::InstallMode::Separate
     };
+    ensure_rayon_pool();
     let mut pkg = open_package(update_pkg_path, passcode)?;
-    install::inspect_update(&pkg)
-        .readiness
-        .require_readable_for(base_dir, mode)?;
-    orbis_cli::prepare_filesystem(&mut pkg)?;
-    if progress.is_cancelled() {
-        return Err(ExtractError::Cancelled.into());
-    }
-    let plan = install::plan_with_mode(&pkg, base_dir, mode, progress)?;
-    progress.phase("Installing update");
-    let target = install::GameTarget::open(base_dir.to_owned())
-        .with_update(*pkg.header().content_id(), progress)?;
-    let applied = target.apply_update(&pkg, &plan, progress)?;
-    Ok(applied)
+    progress.attach_mmap(&pkg);
+    let res = (|| -> AnyResult<install::InstallPlan> {
+        install::inspect_update(&pkg)
+            .readiness
+            .require_readable_for(base_dir, mode)?;
+        orbis_cli::prepare_filesystem(&mut pkg)?;
+        if progress.is_cancelled() {
+            return Err(ExtractError::Cancelled.into());
+        }
+        let plan = install::plan_with_mode(&pkg, base_dir, mode, progress)?;
+        progress.phase("Installing update");
+        let target = install::GameTarget::open(base_dir.to_owned())
+            .with_update(*pkg.header().content_id(), progress)?;
+        let applied = target.apply_update(&pkg, &plan, progress)?;
+        Ok(applied)
+    })();
+    progress.detach_mmap();
+    res
 }
 
 #[derive(Serialize)]
