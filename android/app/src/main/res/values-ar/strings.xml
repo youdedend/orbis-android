@@ -143,4 +143,9 @@
     <string name="settings_about">حول Orbis</string>
     <string name="about_description">نسخة أندرويد من مشروع Antti/orbis (الأصل من videobitva). تعمل بمكتبات Rust أصلية مع تسريع عتادي لـ AES و SHA-256 على معالجات ARMv8.</string>
     <string name="license_info">مرخّص بموجب MIT / Apache-2.0</string>
+    <string name="view_logs">سجل الأخطاء والتشخيص (Logs)</string>
+    <string name="view_logs_sub">يُحفظ تلقائياً في Download/OrbisLogs/orbis.log</string>
+    <string name="copy_logs">نسخ</string>
+    <string name="clear_logs">مسح</string>
+    <string name="logs_empty">لا توجد سجلات بعد.</string>
 </resources>

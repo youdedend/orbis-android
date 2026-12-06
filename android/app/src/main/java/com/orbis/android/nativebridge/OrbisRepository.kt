@@ -29,6 +29,15 @@ class OrbisRepository {
         }
     }
 
+    fun pollProgress(opId: Long): ProgressSnapshotDto? {
+        if (opId <= 0) return null
+        return runCatching {
+            val raw = OrbisNative.nativePollProgress(opId)
+            val env = json.decodeFromString<NativeEnvelope<ProgressSnapshotDto?>>(raw)
+            if (env.ok) env.data else null
+        }.getOrNull()
+    }
+
     private inline fun <reified T> decode(raw: String): NativeResult<T> {
         return try {
             val env = json.decodeFromString<NativeEnvelope<T>>(raw)
@@ -56,10 +65,9 @@ class OrbisRepository {
     suspend fun listContents(
         opId: Long,
         pkgPath: String,
-        passcode: String?,
-        listener: ProgressListener?
+        passcode: String?
     ): NativeResult<ContentsDto> = withContext(Dispatchers.IO) {
-        decode(OrbisNative.nativeListContents(opId, pkgPath, passcode, listener))
+        decode(OrbisNative.nativeListContents(opId, pkgPath, passcode))
     }
 
     suspend fun extractPkg(
@@ -67,10 +75,9 @@ class OrbisRepository {
         pkgPath: String,
         outputDir: String,
         passcode: String?,
-        resume: Boolean,
-        listener: ProgressListener?
+        resume: Boolean
     ): NativeResult<ExtractResultDto> = withContext(Dispatchers.IO) {
-        decode(OrbisNative.nativeExtractPkg(opId, pkgPath, outputDir, passcode, resume, listener))
+        decode(OrbisNative.nativeExtractPkg(opId, pkgPath, outputDir, passcode, resume))
     }
 
     suspend fun extractSelected(
@@ -79,13 +86,12 @@ class OrbisRepository {
         outputDir: String,
         passcode: String?,
         scope: String,
-        paths: List<String>,
-        listener: ProgressListener?
+        paths: List<String>
     ): NativeResult<ExtractResultDto> = withContext(Dispatchers.IO) {
         val pathsJson = json.encodeToString(paths)
         decode(
             OrbisNative.nativeExtractSelected(
-                opId, pkgPath, outputDir, passcode, scope, pathsJson, listener
+                opId, pkgPath, outputDir, passcode, scope, pathsJson
             )
         )
     }
@@ -94,18 +100,16 @@ class OrbisRepository {
         opId: Long,
         pkgPath: String,
         passcode: String?,
-        metadataOnly: Boolean,
-        listener: ProgressListener?
+        metadataOnly: Boolean
     ): NativeResult<VerificationReportDto> = withContext(Dispatchers.IO) {
-        decode(OrbisNative.nativeVerifyPkg(opId, pkgPath, passcode, metadataOnly, listener))
+        decode(OrbisNative.nativeVerifyPkg(opId, pkgPath, passcode, metadataOnly))
     }
 
     suspend fun inspectGameFolder(
         opId: Long,
-        folderPath: String,
-        listener: ProgressListener?
+        folderPath: String
     ): NativeResult<GameFolderDto> = withContext(Dispatchers.IO) {
-        decode(OrbisNative.nativeInspectGameFolder(opId, folderPath, listener))
+        decode(OrbisNative.nativeInspectGameFolder(opId, folderPath))
     }
 
     suspend fun previewUpdate(
@@ -113,10 +117,9 @@ class OrbisRepository {
         updatePkgPath: String,
         baseDir: String,
         passcode: String?,
-        merge: Boolean,
-        listener: ProgressListener?
+        merge: Boolean
     ): NativeResult<InstallPlanDto> = withContext(Dispatchers.IO) {
-        decode(OrbisNative.nativePreviewUpdate(opId, updatePkgPath, baseDir, passcode, merge, listener))
+        decode(OrbisNative.nativePreviewUpdate(opId, updatePkgPath, baseDir, passcode, merge))
     }
 
     suspend fun installUpdate(
@@ -124,36 +127,32 @@ class OrbisRepository {
         updatePkgPath: String,
         baseDir: String,
         passcode: String?,
-        merge: Boolean,
-        listener: ProgressListener?
+        merge: Boolean
     ): NativeResult<InstallPlanDto> = withContext(Dispatchers.IO) {
-        decode(OrbisNative.nativeInstallUpdate(opId, updatePkgPath, baseDir, passcode, merge, listener))
+        decode(OrbisNative.nativeInstallUpdate(opId, updatePkgPath, baseDir, passcode, merge))
     }
 
     suspend fun rollbackGame(
         opId: Long,
         baseDir: String,
-        mode: String,
-        listener: ProgressListener?
+        mode: String
     ): NativeResult<ActionMessageDto> = withContext(Dispatchers.IO) {
-        decode(OrbisNative.nativeRollbackGame(opId, baseDir, mode, listener))
+        decode(OrbisNative.nativeRollbackGame(opId, baseDir, mode))
     }
 
     suspend fun exportGame(
         opId: Long,
         baseDir: String,
         outputDir: String,
-        resume: Boolean,
-        listener: ProgressListener?
+        resume: Boolean
     ): NativeResult<ExportResultDto> = withContext(Dispatchers.IO) {
-        decode(OrbisNative.nativeExportGame(opId, baseDir, outputDir, resume, listener))
+        decode(OrbisNative.nativeExportGame(opId, baseDir, outputDir, resume))
     }
 
     suspend fun verifyExportDir(
         opId: Long,
-        dirPath: String,
-        listener: ProgressListener?
+        dirPath: String
     ): NativeResult<DirectoryReportDto> = withContext(Dispatchers.IO) {
-        decode(OrbisNative.nativeVerifyExportDir(opId, dirPath, listener))
+        decode(OrbisNative.nativeVerifyExportDir(opId, dirPath))
     }
 }

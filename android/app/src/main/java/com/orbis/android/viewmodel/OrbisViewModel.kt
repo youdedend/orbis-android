@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.orbis.android.OrbisLogger
 import com.orbis.android.nativebridge.ContentsDto
 import com.orbis.android.nativebridge.DirectoryReportDto
 import com.orbis.android.nativebridge.ExtractResultDto
@@ -14,14 +15,16 @@ import com.orbis.android.nativebridge.InstallPlanDto
 import com.orbis.android.nativebridge.NativeResult
 import com.orbis.android.nativebridge.OrbisRepository
 import com.orbis.android.nativebridge.PackageInfoDto
-import com.orbis.android.nativebridge.ProgressListener
 import com.orbis.android.nativebridge.VerificationReportDto
 import com.orbis.android.service.OrbisOperationService
 import com.orbis.android.ui.theme.ThemePreference
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -42,11 +45,9 @@ data class ResultDialogState(
 )
 
 data class OrbisUiState(
-    // Settings
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val defaultOutputDir: String = "",
 
-    // Package tab
     val packageInfo: PackageInfoDto? = null,
     val packageIcon: Bitmap? = null,
     val passcode: String = "",
@@ -57,7 +58,6 @@ data class OrbisUiState(
     val showingContents: Boolean = false,
     val verificationReport: VerificationReportDto? = null,
 
-    // Game folder tab
     val gameFolder: GameFolderDto? = null,
     val updatePkgPath: String = "",
     val updatePasscode: String = "",
@@ -67,7 +67,6 @@ data class OrbisUiState(
     val resumeExport: Boolean = true,
     val directoryReport: DirectoryReportDto? = null,
 
-    // Global operation / feedback
     val activeOperation: OperationProgress? = null,
     val resultDialog: ResultDialogState? = null
 )
@@ -133,11 +132,13 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelActiveOperation() {
         val opId = _uiState.value.activeOperation?.opId ?: return
+        OrbisLogger.info("OP", "User requested cancel for opId=$opId")
         repo.cancel(opId)
     }
 
     fun openPackage(pkgPath: String, passcodeOverride: String? = null) {
         val code = (passcodeOverride ?: _uiState.value.passcode).takeIf { it.isNotBlank() }
+        OrbisLogger.info("PKG", "Inspecting PKG: $pkgPath")
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -148,6 +149,7 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
             }
             when (val res = repo.inspectPkg(pkgPath, code)) {
                 is NativeResult.Success -> {
+                    OrbisLogger.info("PKG", "Opened ${res.data.titleId} (${res.data.title}), size=${res.data.size}")
                     val icon = if (res.data.hasIcon) repo.readIcon(pkgPath, code) else null
                     _uiState.update {
                         it.copy(
@@ -159,6 +161,7 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 is NativeResult.Error -> {
+                    OrbisLogger.error("PKG", "Failed to inspect $pkgPath: ${res.message}")
                     _uiState.update {
                         it.copy(
                             activeOperation = null,
@@ -182,8 +185,9 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
         val outputPath = File(state.extractParentDir, folderName).absolutePath
         val code = state.passcode.takeIf { it.isNotBlank() }
 
-        runTrackedOperation("Extracting ${pkg.title}") { opId, listener ->
-            when (val res = repo.extractPkg(opId, pkg.path, outputPath, code, state.resumeExtraction, listener)) {
+        OrbisLogger.info("EXTRACT", "Start full extract: ${pkg.path} -> $outputPath (resume=${state.resumeExtraction})")
+        runTrackedOperation("Extracting ${pkg.title}") { opId ->
+            when (val res = repo.extractPkg(opId, pkg.path, outputPath, code, state.resumeExtraction)) {
                 is NativeResult.Success -> showExtractResult(res.data)
                 is NativeResult.Error -> showError("Extraction failed", res)
             }
@@ -195,12 +199,11 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
         val pkg = state.packageInfo ?: return
         val code = state.passcode.takeIf { it.isNotBlank() }
 
-        runTrackedOperation("Reading contents of ${pkg.title}") { opId, listener ->
-            when (val res = repo.listContents(opId, pkg.path, code, listener)) {
+        runTrackedOperation("Reading contents of ${pkg.title}") { opId ->
+            when (val res = repo.listContents(opId, pkg.path, code)) {
                 is NativeResult.Success -> {
-                    _uiState.update {
-                        it.copy(contents = res.data, showingContents = true)
-                    }
+                    OrbisLogger.info("BROWSE", "Listed ${res.data.items.size} items in ${pkg.titleId}")
+                    _uiState.update { it.copy(contents = res.data, showingContents = true) }
                 }
                 is NativeResult.Error -> showError("Could not list contents", res)
             }
@@ -212,8 +215,9 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
         val pkg = state.packageInfo ?: return
         val code = state.passcode.takeIf { it.isNotBlank() }
 
-        runTrackedOperation("Extracting ${paths.size} selected item(s)") { opId, listener ->
-            when (val res = repo.extractSelected(opId, pkg.path, destinationDir, code, scope, paths, listener)) {
+        OrbisLogger.info("EXTRACT", "Start selective extract (${paths.size} paths, scope=$scope) -> $destinationDir")
+        runTrackedOperation("Extracting ${paths.size} selected item(s)") { opId ->
+            when (val res = repo.extractSelected(opId, pkg.path, destinationDir, code, scope, paths)) {
                 is NativeResult.Success -> showExtractResult(res.data)
                 is NativeResult.Error -> showError("Extraction failed", res)
             }
@@ -226,9 +230,11 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
         val code = state.passcode.takeIf { it.isNotBlank() }
         val label = if (metadataOnly) "Verifying metadata" else "Verifying ${pkg.title}"
 
-        runTrackedOperation(label) { opId, listener ->
-            when (val res = repo.verifyPkg(opId, pkg.path, code, metadataOnly, listener)) {
+        OrbisLogger.info("VERIFY", "Start verify (metadataOnly=$metadataOnly): ${pkg.path}")
+        runTrackedOperation(label) { opId ->
+            when (val res = repo.verifyPkg(opId, pkg.path, code, metadataOnly)) {
                 is NativeResult.Success -> {
+                    OrbisLogger.info("VERIFY", "Result=${res.data.status}, digests=${res.data.digests}, macs=${res.data.macs}, failed=${res.data.failed}")
                     _uiState.update { it.copy(verificationReport = res.data) }
                 }
                 is NativeResult.Error -> showError("Verification failed", res)
@@ -237,15 +243,11 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openGameFolder(folderPath: String) {
-        runTrackedOperation("Inspecting game folder") { opId, listener ->
-            when (val res = repo.inspectGameFolder(opId, folderPath, listener)) {
+        OrbisLogger.info("GAME", "Inspecting folder: $folderPath")
+        runTrackedOperation("Inspecting game folder") { opId ->
+            when (val res = repo.inspectGameFolder(opId, folderPath)) {
                 is NativeResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            gameFolder = res.data,
-                            updatePlan = null
-                        )
-                    }
+                    _uiState.update { it.copy(gameFolder = res.data, updatePlan = null) }
                 }
                 is NativeResult.Error -> showError("Cannot inspect folder", res)
             }
@@ -264,11 +266,9 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
         if (updatePkg.isBlank()) return
         val code = state.updatePasscode.takeIf { it.isNotBlank() }
 
-        runTrackedOperation("Checking update compatibility") { opId, listener ->
-            when (val res = repo.previewUpdate(opId, updatePkg, base, code, state.updateMergeMode, listener)) {
-                is NativeResult.Success -> {
-                    _uiState.update { it.copy(updatePlan = res.data) }
-                }
+        runTrackedOperation("Checking update compatibility") { opId ->
+            when (val res = repo.previewUpdate(opId, updatePkg, base, code, state.updateMergeMode)) {
+                is NativeResult.Success -> _uiState.update { it.copy(updatePlan = res.data) }
                 is NativeResult.Error -> showError("Update check failed", res)
             }
         }
@@ -281,10 +281,12 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
         if (updatePkg.isBlank()) return
         val code = state.updatePasscode.takeIf { it.isNotBlank() }
 
-        runTrackedOperation("Installing update") { opId, listener ->
-            when (val res = repo.installUpdate(opId, updatePkg, base, code, state.updateMergeMode, listener)) {
+        OrbisLogger.info("UPDATE", "Installing $updatePkg -> $base (merge=${state.updateMergeMode})")
+        runTrackedOperation("Installing update") { opId ->
+            when (val res = repo.installUpdate(opId, updatePkg, base, code, state.updateMergeMode)) {
                 is NativeResult.Success -> {
                     val plan = res.data
+                    OrbisLogger.info("UPDATE", "Installed ${plan.updateVersion} (${plan.files.size} changes)")
                     _uiState.update {
                         it.copy(
                             updatePlan = null,
@@ -294,9 +296,7 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
                             )
                         )
                     }
-                    // Refresh status after install
-                    val refreshOp = repo.allocateOpId()
-                    val refreshed = repo.inspectGameFolder(refreshOp, base, null)
+                    val refreshed = repo.inspectGameFolder(repo.allocateOpId(), base)
                     if (refreshed is NativeResult.Success) {
                         _uiState.update { it.copy(gameFolder = refreshed.data) }
                     }
@@ -308,16 +308,12 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
 
     fun rollbackGame(mode: String) {
         val base = _uiState.value.gameFolder?.path ?: return
-        runTrackedOperation("Updating game folder") { opId, listener ->
-            when (val res = repo.rollbackGame(opId, base, mode, listener)) {
+        OrbisLogger.info("ROLLBACK", "Mode=$mode on $base")
+        runTrackedOperation("Updating game folder") { opId ->
+            when (val res = repo.rollbackGame(opId, base, mode)) {
                 is NativeResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            resultDialog = ResultDialogState(res.data.title, res.data.message)
-                        )
-                    }
-                    val refreshOp = repo.allocateOpId()
-                    val refreshed = repo.inspectGameFolder(refreshOp, base, null)
+                    _uiState.update { it.copy(resultDialog = ResultDialogState(res.data.title, res.data.message)) }
+                    val refreshed = repo.inspectGameFolder(repo.allocateOpId(), base)
                     if (refreshed is NativeResult.Success) {
                         _uiState.update { it.copy(gameFolder = refreshed.data) }
                     }
@@ -333,11 +329,10 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
         val titleId = state.gameFolder.status?.titleId ?: "merged-game"
         val outDir = File(state.exportOutputDir, "$titleId-MERGED").absolutePath
 
-        runTrackedOperation("Exporting merged game") { opId, listener ->
-            when (val res = repo.exportGame(opId, base, outDir, state.resumeExport, listener)) {
-                is NativeResult.Success -> {
-                    _uiState.update { it.copy(directoryReport = res.data.verification) }
-                }
+        OrbisLogger.info("EXPORT", "Exporting $base -> $outDir (resume=${state.resumeExport})")
+        runTrackedOperation("Exporting merged game") { opId ->
+            when (val res = repo.exportGame(opId, base, outDir, state.resumeExport)) {
+                is NativeResult.Success -> _uiState.update { it.copy(directoryReport = res.data.verification) }
                 is NativeResult.Error -> showError("Export failed", res)
             }
         }
@@ -345,17 +340,16 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
 
     fun verifyExportedFolder() {
         val dir = _uiState.value.gameFolder?.path ?: return
-        runTrackedOperation("Verifying exported files") { opId, listener ->
-            when (val res = repo.verifyExportDir(opId, dir, listener)) {
-                is NativeResult.Success -> {
-                    _uiState.update { it.copy(directoryReport = res.data) }
-                }
+        runTrackedOperation("Verifying exported files") { opId ->
+            when (val res = repo.verifyExportDir(opId, dir)) {
+                is NativeResult.Success -> _uiState.update { it.copy(directoryReport = res.data) }
                 is NativeResult.Error -> showError("Verification failed", res)
             }
         }
     }
 
     private fun showExtractResult(report: ExtractResultDto) {
+        OrbisLogger.info("EXTRACT", "Finished: files=${report.files}, bytes=${report.bytes}, skipped=${report.skippedCount}, out=${report.outputDir}")
         val title = if (report.incomplete) "Extraction incomplete" else "Extraction complete"
         val msg = buildString {
             append("Files: ${report.files}\n")
@@ -366,14 +360,11 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         _uiState.update {
-            it.copy(
-                resultDialog = ResultDialogState(title, msg, isError = report.incomplete)
-            )
+            it.copy(resultDialog = ResultDialogState(title, msg, isError = report.incomplete))
         }
         if (report.isBaseGame) {
-            // Also make it immediately available in Game Folder tab if user switches over
             viewModelScope.launch {
-                val res = repo.inspectGameFolder(repo.allocateOpId(), report.outputDir, null)
+                val res = repo.inspectGameFolder(repo.allocateOpId(), report.outputDir)
                 if (res is NativeResult.Success) {
                     _uiState.update { it.copy(gameFolder = res.data) }
                 }
@@ -382,6 +373,7 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun showError(title: String, err: NativeResult.Error) {
+        OrbisLogger.error("OP", "$title (cancelled=${err.cancelled}): ${err.message}")
         _uiState.update {
             it.copy(
                 resultDialog = ResultDialogState(
@@ -395,49 +387,58 @@ class OrbisViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun runTrackedOperation(
         title: String,
-        block: suspend (opId: Long, listener: ProgressListener) -> Unit
+        block: suspend (opId: Long) -> Unit
     ) {
         if (_uiState.value.activeOperation != null) return
         val opId = repo.allocateOpId()
         val app = getApplication<Application>()
         val startedAt = System.currentTimeMillis()
-        var lastNotifTime = 0L
 
         _uiState.update {
             it.copy(activeOperation = OperationProgress(opId = opId, title = title))
         }
         runCatching { OrbisOperationService.start(app, opId, title) }
+            .onFailure { OrbisLogger.error("SERVICE", "Failed to start foreground service: ${it.message}") }
 
-        val listener = ProgressListener { phase, currentItem, bytesDone, bytesTotal ->
-            val elapsedMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L)
-            val speed = (bytesDone * 1000L) / elapsedMs
-            _uiState.update { state ->
-                if (state.activeOperation?.opId == opId) {
-                    state.copy(
-                        activeOperation = state.activeOperation.copy(
-                            phase = phase,
-                            currentItem = currentItem,
-                            bytesDone = bytesDone,
-                            bytesTotal = bytesTotal,
-                            speedBytesPerSec = speed
+        // Poll Rust atomic progress cleanly from Kotlin (zero JNI calls from Rayon worker threads!)
+        val poller = viewModelScope.launch(Dispatchers.IO) {
+            var lastNotifTime = 0L
+            while (isActive) {
+                delay(150L)
+                val snap = repo.pollProgress(opId) ?: continue
+                val elapsedMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L)
+                val speed = (snap.bytesDone * 1000L) / elapsedMs
+                _uiState.update { state ->
+                    if (state.activeOperation?.opId == opId) {
+                        state.copy(
+                            activeOperation = state.activeOperation.copy(
+                                phase = snap.phase,
+                                currentItem = snap.currentItem,
+                                bytesDone = snap.bytesDone,
+                                bytesTotal = snap.bytesTotal,
+                                speedBytesPerSec = speed
+                            )
                         )
-                    )
-                } else state
-            }
-            val now = System.currentTimeMillis()
-            if (now - lastNotifTime >= 500L) {
-                lastNotifTime = now
-                val subtitle = if (bytesTotal > 0) {
-                    "$phase • ${formatBytes(bytesDone)} / ${formatBytes(bytesTotal)}"
-                } else phase
-                runCatching { OrbisOperationService.update(app, title, subtitle, bytesDone, bytesTotal) }
+                    } else state
+                }
+                val now = System.currentTimeMillis()
+                if (now - lastNotifTime >= 600L) {
+                    lastNotifTime = now
+                    val subtitle = if (snap.bytesTotal > 0) {
+                        "${snap.phase} • ${formatBytes(snap.bytesDone)} / ${formatBytes(snap.bytesTotal)}"
+                    } else snap.phase
+                    runCatching {
+                        OrbisOperationService.update(app, title, subtitle, snap.bytesDone, snap.bytesTotal)
+                    }
+                }
             }
         }
 
         viewModelScope.launch {
             try {
-                block(opId, listener)
+                block(opId)
             } finally {
+                poller.cancel()
                 _uiState.update { it.copy(activeOperation = null) }
                 runCatching { OrbisOperationService.stop(app) }
             }

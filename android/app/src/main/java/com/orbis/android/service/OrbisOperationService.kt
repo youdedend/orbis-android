@@ -19,21 +19,21 @@ import com.orbis.android.nativebridge.OrbisNative
 /**
  * Keeps the process alive with a Foreground Service & partial WakeLock during
  * multi-gigabyte PS4 PKG extractions, verifications, updates, and exports.
+ * Progress updates are pushed directly via NotificationManager (no repeated startService calls).
  */
 class OrbisOperationService : Service() {
 
     private var wakeLock: PowerManager.WakeLock? = null
-    private var currentOpId: Long = -1L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
-                currentOpId = intent.getLongExtra(EXTRA_OP_ID, -1L)
+                activeOpId = intent.getLongExtra(EXTRA_OP_ID, -1L)
                 val title = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.operation_running)
                 acquireWakeLock()
-                val notification = buildNotification(title, "", 0, 0)
+                val notification = buildNotification(this, activeOpId, title, "", 0, 0)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(
                         NOTIFICATION_ID,
@@ -45,23 +45,15 @@ class OrbisOperationService : Service() {
                 }
             }
 
-            ACTION_UPDATE -> {
-                val title = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.operation_running)
-                val subtitle = intent.getStringExtra(EXTRA_SUBTITLE) ?: ""
-                val done = intent.getLongExtra(EXTRA_BYTES_DONE, 0L)
-                val total = intent.getLongExtra(EXTRA_BYTES_TOTAL, 0L)
-                val nm = getSystemService(NotificationManager::class.java)
-                nm?.notify(NOTIFICATION_ID, buildNotification(title, subtitle, done, total))
-            }
-
             ACTION_CANCEL -> {
-                val opId = intent.getLongExtra(EXTRA_OP_ID, currentOpId)
+                val opId = intent.getLongExtra(EXTRA_OP_ID, activeOpId)
                 if (opId > 0) {
                     OrbisNative.nativeCancelOperation(opId)
                 }
             }
 
             ACTION_STOP -> {
+                activeOpId = -1L
                 releaseWakeLock()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -79,7 +71,7 @@ class OrbisOperationService : Service() {
         if (wakeLock?.isHeld == true) return
         val pm = getSystemService(PowerManager::class.java)
         wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Orbis::PkgOperation")?.apply {
-            acquire(60 * 60 * 1000L) // 1 hour max safety cap
+            acquire(60 * 60 * 1000L)
         }
     }
 
@@ -90,69 +82,71 @@ class OrbisOperationService : Service() {
         wakeLock = null
     }
 
-    private fun buildNotification(
-        title: String,
-        subtitle: String,
-        bytesDone: Long,
-        bytesTotal: Long
-    ): Notification {
-        val openIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        val openPending = PendingIntent.getActivity(
-            this,
-            0,
-            openIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
-        val cancelIntent = Intent(this, OrbisOperationService::class.java).apply {
-            action = ACTION_CANCEL
-            putExtra(EXTRA_OP_ID, currentOpId)
-        }
-        val cancelPending = PendingIntent.getService(
-            this,
-            1,
-            cancelIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
-        val builder = NotificationCompat.Builder(this, OrbisApp.CHANNEL_OPERATIONS)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(title)
-            .setContentText(subtitle.ifEmpty { getString(R.string.operation_running) })
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(openPending)
-            .addAction(
-                android.R.drawable.ic_menu_close_clear_cancel,
-                getString(R.string.cancel),
-                cancelPending
-            )
-
-        if (bytesTotal > 0) {
-            val pct = ((bytesDone.toDouble() / bytesTotal.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
-            builder.setProgress(1000, pct, false)
-        } else {
-            builder.setProgress(0, 0, true)
-        }
-        return builder.build()
-    }
-
     companion object {
         private const val NOTIFICATION_ID = 4041
         private const val ACTION_START = "com.orbis.android.action.START"
-        private const val ACTION_UPDATE = "com.orbis.android.action.UPDATE"
         private const val ACTION_CANCEL = "com.orbis.android.action.CANCEL"
         private const val ACTION_STOP = "com.orbis.android.action.STOP"
 
         private const val EXTRA_OP_ID = "op_id"
         private const val EXTRA_TITLE = "title"
-        private const val EXTRA_SUBTITLE = "subtitle"
-        private const val EXTRA_BYTES_DONE = "bytes_done"
-        private const val EXTRA_BYTES_TOTAL = "bytes_total"
+
+        @Volatile
+        private var activeOpId: Long = -1L
+
+        private fun buildNotification(
+            context: Context,
+            opId: Long,
+            title: String,
+            subtitle: String,
+            bytesDone: Long,
+            bytesTotal: Long
+        ): Notification {
+            val openIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+            val openPending = PendingIntent.getActivity(
+                context,
+                0,
+                openIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+
+            val cancelIntent = Intent(context, OrbisOperationService::class.java).apply {
+                action = ACTION_CANCEL
+                putExtra(EXTRA_OP_ID, opId)
+            }
+            val cancelPending = PendingIntent.getService(
+                context,
+                1,
+                cancelIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+
+            val builder = NotificationCompat.Builder(context, OrbisApp.CHANNEL_OPERATIONS)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle(title)
+                .setContentText(subtitle.ifEmpty { context.getString(R.string.operation_running) })
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(openPending)
+                .addAction(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    context.getString(R.string.cancel),
+                    cancelPending
+                )
+
+            if (bytesTotal > 0) {
+                val pct = ((bytesDone.toDouble() / bytesTotal.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
+                builder.setProgress(1000, pct, false)
+            } else {
+                builder.setProgress(0, 0, true)
+            }
+            return builder.build()
+        }
 
         fun start(context: Context, opId: Long, title: String) {
+            activeOpId = opId
             val intent = Intent(context, OrbisOperationService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_OP_ID, opId)
@@ -166,21 +160,18 @@ class OrbisOperationService : Service() {
         }
 
         fun update(context: Context, title: String, subtitle: String, done: Long, total: Long) {
-            val intent = Intent(context, OrbisOperationService::class.java).apply {
-                action = ACTION_UPDATE
-                putExtra(EXTRA_TITLE, title)
-                putExtra(EXTRA_SUBTITLE, subtitle)
-                putExtra(EXTRA_BYTES_DONE, done)
-                putExtra(EXTRA_BYTES_TOTAL, total)
-            }
-            context.startService(intent)
+            val opId = activeOpId
+            if (opId <= 0) return
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return
+            nm.notify(NOTIFICATION_ID, buildNotification(context, opId, title, subtitle, done, total))
         }
 
         fun stop(context: Context) {
+            activeOpId = -1L
             val intent = Intent(context, OrbisOperationService::class.java).apply {
                 action = ACTION_STOP
             }
-            context.startService(intent)
+            runCatching { context.startService(intent) }
         }
     }
 }

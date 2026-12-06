@@ -143,4 +143,9 @@
     <string name="settings_about">About Orbis</string>
     <string name="about_description">Android port of Antti/orbis (originally by videobitva). Powered by native Rust libraries with ARMv8 hardware-accelerated AES &amp; SHA-256.</string>
     <string name="license_info">MIT / Apache-2.0 License</string>
+    <string name="view_logs">Diagnostics &amp; Crash Logs</string>
+    <string name="view_logs_sub">Saved to Download/OrbisLogs/orbis.log</string>
+    <string name="copy_logs">Copy</string>
+    <string name="clear_logs">Clear</string>
+    <string name="logs_empty">No logs recorded yet.</string>
 </resources>

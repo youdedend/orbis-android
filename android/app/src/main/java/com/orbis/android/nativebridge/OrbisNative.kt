@@ -3,16 +3,14 @@ package com.orbis.android.nativebridge
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-fun interface ProgressListener {
-    fun onProgress(phase: String, currentItem: String, bytesDone: Long, bytesTotal: Long)
-}
-
 object OrbisNative {
     init {
         System.loadLibrary("orbis_android")
     }
 
     external fun nativeCancelOperation(opId: Long)
+
+    external fun nativePollProgress(opId: Long): String
 
     external fun nativeInspectPkg(pkgPath: String, passcode: String?): String
 
@@ -21,8 +19,7 @@ object OrbisNative {
     external fun nativeListContents(
         opId: Long,
         pkgPath: String,
-        passcode: String?,
-        listener: ProgressListener?
+        passcode: String?
     ): String
 
     external fun nativeExtractPkg(
@@ -30,8 +27,7 @@ object OrbisNative {
         pkgPath: String,
         outputDir: String,
         passcode: String?,
-        resume: Boolean,
-        listener: ProgressListener?
+        resume: Boolean
     ): String
 
     external fun nativeExtractSelected(
@@ -40,22 +36,19 @@ object OrbisNative {
         outputDir: String,
         passcode: String?,
         scope: String,
-        pathsJson: String,
-        listener: ProgressListener?
+        pathsJson: String
     ): String
 
     external fun nativeVerifyPkg(
         opId: Long,
         pkgPath: String,
         passcode: String?,
-        metadataOnly: Boolean,
-        listener: ProgressListener?
+        metadataOnly: Boolean
     ): String
 
     external fun nativeInspectGameFolder(
         opId: Long,
-        folderPath: String,
-        listener: ProgressListener?
+        folderPath: String
     ): String
 
     external fun nativePreviewUpdate(
@@ -63,8 +56,7 @@ object OrbisNative {
         updatePkgPath: String,
         baseDir: String,
         passcode: String?,
-        merge: Boolean,
-        listener: ProgressListener?
+        merge: Boolean
     ): String
 
     external fun nativeInstallUpdate(
@@ -72,29 +64,25 @@ object OrbisNative {
         updatePkgPath: String,
         baseDir: String,
         passcode: String?,
-        merge: Boolean,
-        listener: ProgressListener?
+        merge: Boolean
     ): String
 
     external fun nativeRollbackGame(
         opId: Long,
         baseDir: String,
-        mode: String,
-        listener: ProgressListener?
+        mode: String
     ): String
 
     external fun nativeExportGame(
         opId: Long,
         baseDir: String,
         outputDir: String,
-        resume: Boolean,
-        listener: ProgressListener?
+        resume: Boolean
     ): String
 
     external fun nativeVerifyExportDir(
         opId: Long,
-        dirPath: String,
-        listener: ProgressListener?
+        dirPath: String
     ): String
 }
 
@@ -104,6 +92,14 @@ data class NativeEnvelope<T>(
     val cancelled: Boolean = false,
     val data: T? = null,
     val error: String? = null
+)
+
+@Serializable
+data class ProgressSnapshotDto(
+    val phase: String = "",
+    @SerialName("current_item") val currentItem: String = "",
+    @SerialName("bytes_done") val bytesDone: Long = 0L,
+    @SerialName("bytes_total") val bytesTotal: Long = 0L
 )
 
 @Serializable

@@ -1,8 +1,12 @@
 //! JNI bridge exposing `orbis-cli` and `orbis-pkg` to the Orbis Android application.
+//!
+//! Progress is tracked purely in Rust atomics/mutexes (`OpState`) and polled from Kotlin
+//! via `nativePollProgress`, so Rayon worker threads never attach to the JVM or allocate
+//! JNI local references. Every JNI entrypoint is wrapped in `catch_unwind`.
 
 use jni::{
-    JNIEnv, JavaVM,
-    objects::{GlobalRef, JClass, JObject, JString, JValue},
+    JNIEnv,
+    objects::{JClass, JString},
     sys::{jboolean, jbyteArray, jlong, jstring},
 };
 use orbis_cli::{
@@ -20,37 +24,58 @@ use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     error::Error,
+    panic::{self, AssertUnwindSafe},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, OnceLock,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
-    time::{Duration, Instant, SystemTime},
+    time::SystemTime,
 };
 use zeroize::Zeroizing;
 
 type AnyResult<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
-static ACTIVE_OPS: OnceLock<Mutex<HashMap<i64, Arc<AtomicBool>>>> = OnceLock::new();
+struct OpState {
+    cancelled: AtomicBool,
+    bytes_total: AtomicU64,
+    bytes_done: AtomicU64,
+    phase: Mutex<String>,
+    current_item: Mutex<String>,
+}
 
-fn active_ops() -> &'static Mutex<HashMap<i64, Arc<AtomicBool>>> {
+impl OpState {
+    fn new() -> Self {
+        Self {
+            cancelled: AtomicBool::new(false),
+            bytes_total: AtomicU64::new(0),
+            bytes_done: AtomicU64::new(0),
+            phase: Mutex::new(String::new()),
+            current_item: Mutex::new(String::new()),
+        }
+    }
+}
+
+static ACTIVE_OPS: OnceLock<Mutex<HashMap<i64, Arc<OpState>>>> = OnceLock::new();
+
+fn active_ops() -> &'static Mutex<HashMap<i64, Arc<OpState>>> {
     ACTIVE_OPS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 struct OpGuard {
     op_id: i64,
-    cancelled: Arc<AtomicBool>,
+    state: Arc<OpState>,
 }
 
 impl OpGuard {
     fn register(op_id: i64) -> Self {
-        let cancelled = Arc::new(AtomicBool::new(false));
+        let state = Arc::new(OpState::new());
         if op_id > 0
             && let Ok(mut map) = active_ops().lock()
         {
-            map.insert(op_id, Arc::clone(&cancelled));
+            map.insert(op_id, Arc::clone(&state));
         }
-        Self { op_id, cancelled }
+        Self { op_id, state }
     }
 }
 
@@ -64,123 +89,54 @@ impl Drop for OpGuard {
     }
 }
 
-struct AndroidProgress {
-    jvm: Option<JavaVM>,
-    listener: Option<GlobalRef>,
-    cancelled: Arc<AtomicBool>,
-    bytes_total: AtomicU64,
-    bytes_done: AtomicU64,
-    phase: Mutex<String>,
-    current_item: Mutex<String>,
-    last_emit: Mutex<Instant>,
+struct AtomicProgress {
+    state: Arc<OpState>,
 }
 
-impl AndroidProgress {
-    fn new(env: &JNIEnv<'_>, listener_obj: &JObject<'_>, cancelled: Arc<AtomicBool>) -> Self {
-        let (jvm, listener) = if !listener_obj.is_null() {
-            let jvm = env.get_java_vm().ok();
-            let gref = env.new_global_ref(listener_obj).ok();
-            (jvm, gref)
-        } else {
-            (None, None)
-        };
-        Self {
-            jvm,
-            listener,
-            cancelled,
-            bytes_total: AtomicU64::new(0),
-            bytes_done: AtomicU64::new(0),
-            phase: Mutex::new(String::new()),
-            current_item: Mutex::new(String::new()),
-            last_emit: Mutex::new(Instant::now() - Duration::from_secs(1)),
-        }
-    }
-
-    fn emit(&self, force: bool) {
-        let (Some(jvm), Some(listener)) = (&self.jvm, &self.listener) else {
-            return;
-        };
-        if !force {
-            let Ok(mut last) = self.last_emit.lock() else {
-                return;
-            };
-            if last.elapsed() < Duration::from_millis(100) {
-                return;
-            }
-            *last = Instant::now();
-        } else if let Ok(mut last) = self.last_emit.lock() {
-            *last = Instant::now();
-        }
-
-        let phase = self
-            .phase
-            .lock()
-            .map(|s| s.clone())
-            .unwrap_or_default();
-        let item = self
-            .current_item
-            .lock()
-            .map(|s| s.clone())
-            .unwrap_or_default();
-        let done = self.bytes_done.load(Ordering::Relaxed) as i64;
-        let total = self.bytes_total.load(Ordering::Relaxed) as i64;
-
-        if let Ok(mut env) = jvm.attach_current_thread() {
-            if let (Ok(jphase), Ok(jitem)) = (env.new_string(&phase), env.new_string(&item)) {
-                let _ = env.call_method(
-                    listener.as_obj(),
-                    "onProgress",
-                    "(Ljava/lang/String;Ljava/lang/String;JJ)V",
-                    &[
-                        JValue::Object(&jphase),
-                        JValue::Object(&jitem),
-                        JValue::Long(done),
-                        JValue::Long(total),
-                    ],
-                );
-            }
-            if env.exception_check().unwrap_or(false) {
-                let _ = env.exception_clear();
-            }
-        }
+impl AtomicProgress {
+    fn new(state: Arc<OpState>) -> Self {
+        Self { state }
     }
 }
 
-impl ExtractProgress for AndroidProgress {
+impl ExtractProgress for AtomicProgress {
     fn phase(&self, name: &str) {
-        if let Ok(mut p) = self.phase.lock() {
+        if let Ok(mut p) = self.state.phase.lock() {
             *p = name.to_owned();
         }
-        self.emit(true);
     }
 
     fn bytes_total(&self, bytes: u64) {
-        self.bytes_total.store(bytes, Ordering::Relaxed);
-        self.emit(true);
+        self.state.bytes_total.store(bytes, Ordering::Relaxed);
     }
 
     fn bytes_processed(&self, bytes: u64) {
-        self.bytes_done.fetch_add(bytes, Ordering::Relaxed);
-        self.emit(false);
+        self.state.bytes_done.fetch_add(bytes, Ordering::Relaxed);
     }
 
     fn is_cancelled(&self) -> bool {
-        self.cancelled.load(Ordering::Relaxed)
+        self.state.cancelled.load(Ordering::Relaxed)
     }
 
     fn entry_start(&self, path: &Path, _current: usize, _total: usize) {
-        if let Ok(mut item) = self.current_item.lock() {
+        if let Ok(mut item) = self.state.current_item.lock() {
             *item = path.to_string_lossy().into_owned();
         }
-        self.emit(false);
     }
 
     fn pfs_file(&self, path: &Path, _size: u64) {
-        if let Ok(mut item) = self.current_item.lock() {
+        if let Ok(mut item) = self.state.current_item.lock() {
             *item = path.to_string_lossy().into_owned();
         }
-        self.emit(false);
     }
+}
+
+#[derive(Serialize)]
+struct ProgressSnapshotDto {
+    phase: String,
+    current_item: String,
+    bytes_done: u64,
+    bytes_total: u64,
 }
 
 #[derive(Serialize)]
@@ -234,6 +190,26 @@ fn to_jstring_response<T: Serialize>(env: &mut JNIEnv<'_>, result: AnyResult<T>)
     env.new_string(json)
         .map(|s| s.into_raw())
         .unwrap_or(std::ptr::null_mut())
+}
+
+fn run_safe_jni<T: Serialize>(
+    env: &mut JNIEnv<'_>,
+    f: impl FnOnce(&mut JNIEnv<'_>) -> AnyResult<T>,
+) -> jstring {
+    let result = match panic::catch_unwind(AssertUnwindSafe(|| f(env))) {
+        Ok(res) => res,
+        Err(payload) => {
+            let msg = if let Some(s) = payload.downcast_ref::<&str>() {
+                (*s).to_owned()
+            } else if let Some(s) = payload.downcast_ref::<String>() {
+                s.clone()
+            } else {
+                "Unknown native panic".to_owned()
+            };
+            Err(format!("Native Rust panic: {msg}").into())
+        }
+    };
+    to_jstring_response(env, result)
 }
 
 fn read_jstring(env: &mut JNIEnv<'_>, input: &JString<'_>) -> AnyResult<String> {
@@ -430,7 +406,7 @@ struct ContentsDto {
 fn list_contents_impl(
     path: &Path,
     passcode: Option<&[u8; 32]>,
-    progress: &AndroidProgress,
+    progress: &AtomicProgress,
 ) -> AnyResult<ContentsDto> {
     let mut pkg = open_package(path, passcode)?;
     progress.phase("Reading package metadata");
@@ -521,7 +497,7 @@ fn extract_impl(
     resume: bool,
     scope: ExtractionScope,
     paths: &[String],
-    progress: &AndroidProgress,
+    progress: &AtomicProgress,
 ) -> AnyResult<ExtractResultDto> {
     let mut pkg = open_package(path, passcode)?;
     if scope != ExtractionScope::Metadata {
@@ -575,7 +551,7 @@ fn verify_pkg_impl(
     path: &Path,
     passcode: Option<&[u8; 32]>,
     metadata_only: bool,
-    progress: &AndroidProgress,
+    progress: &AtomicProgress,
 ) -> VerificationReportDto {
     let mut report = VerificationReportDto {
         status: "failed",
@@ -677,7 +653,7 @@ struct GameFolderDto {
     export_summary: Option<ExportSummaryDto>,
 }
 
-fn inspect_game_folder_impl(path: &Path, progress: &AndroidProgress) -> AnyResult<GameFolderDto> {
+fn inspect_game_folder_impl(path: &Path, progress: &AtomicProgress) -> AnyResult<GameFolderDto> {
     progress.phase("Inspecting game folder");
     let target = install::GameTarget::open(path.to_owned()).rediscover_export(progress)?;
     if let Some(export_target) = target.export_target() {
@@ -719,7 +695,7 @@ fn preview_update_impl(
     base_dir: &Path,
     passcode: Option<&[u8; 32]>,
     merge: bool,
-    progress: &AndroidProgress,
+    progress: &AtomicProgress,
 ) -> AnyResult<install::InstallPlan> {
     progress.phase("Checking update compatibility");
     let mode = if merge {
@@ -744,7 +720,7 @@ fn install_update_impl(
     base_dir: &Path,
     passcode: Option<&[u8; 32]>,
     merge: bool,
-    progress: &AndroidProgress,
+    progress: &AtomicProgress,
 ) -> AnyResult<install::InstallPlan> {
     progress.phase("Preparing update installation");
     let mode = if merge {
@@ -777,7 +753,7 @@ struct ActionMessageDto {
 fn rollback_game_impl(
     base_dir: &Path,
     mode: &str,
-    progress: &AndroidProgress,
+    progress: &AtomicProgress,
 ) -> AnyResult<ActionMessageDto> {
     let mut target = install::GameTarget::open(base_dir.to_owned());
     match mode {
@@ -822,7 +798,7 @@ fn export_game_impl(
     base_dir: &Path,
     output_dir: &Path,
     resume: bool,
-    progress: &AndroidProgress,
+    progress: &AtomicProgress,
 ) -> AnyResult<ExportResultDto> {
     progress.phase("Planning merged game export");
     let target = install::GameTarget::open(base_dir.to_owned());
@@ -839,7 +815,7 @@ fn export_game_impl(
 
 fn verify_export_dir_impl(
     dir_path: &Path,
-    progress: &AndroidProgress,
+    progress: &AtomicProgress,
 ) -> AnyResult<install::DirectoryReport> {
     progress.phase("Verifying exported directory");
     let target = install::GameTarget::open(dir_path.to_owned()).rediscover_export(progress)?;
@@ -860,11 +836,42 @@ pub extern "system" fn Java_com_orbis_android_nativebridge_OrbisNative_nativeCan
     _class: JClass<'_>,
     op_id: jlong,
 ) {
-    if let Ok(map) = active_ops().lock()
-        && let Some(flag) = map.get(&op_id)
-    {
-        flag.store(true, Ordering::Relaxed);
-    }
+    let _ = panic::catch_unwind(|| {
+        if let Ok(map) = active_ops().lock()
+            && let Some(state) = map.get(&op_id)
+        {
+            state.cancelled.store(true, Ordering::Relaxed);
+        }
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_orbis_android_nativebridge_OrbisNative_nativePollProgress(
+    mut env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    op_id: jlong,
+) -> jstring {
+    run_safe_jni(&mut env, |_| {
+        let state = active_ops()
+            .lock()
+            .ok()
+            .and_then(|map| map.get(&op_id).cloned());
+        let Some(state) = state else {
+            return Ok(None::<ProgressSnapshotDto>);
+        };
+        let phase = state.phase.lock().map(|s| s.clone()).unwrap_or_default();
+        let current_item = state
+            .current_item
+            .lock()
+            .map(|s| s.clone())
+            .unwrap_or_default();
+        Ok(Some(ProgressSnapshotDto {
+            phase,
+            current_item,
+            bytes_done: state.bytes_done.load(Ordering::Relaxed),
+            bytes_total: state.bytes_total.load(Ordering::Relaxed),
+        }))
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -874,12 +881,11 @@ pub extern "system" fn Java_com_orbis_android_nativebridge_OrbisNative_nativeIns
     pkg_path: JString<'_>,
     passcode: JString<'_>,
 ) -> jstring {
-    let result = (|| -> AnyResult<PackageInfoDto> {
-        let path = PathBuf::from(read_jstring(&mut env, &pkg_path)?);
-        let code = parse_passcode(read_optional_jstring(&mut env, &passcode)?)?;
+    run_safe_jni(&mut env, |env| {
+        let path = PathBuf::from(read_jstring(env, &pkg_path)?);
+        let code = parse_passcode(read_optional_jstring(env, &passcode)?)?;
         inspect_pkg_impl(&path, code.as_deref())
-    })();
-    to_jstring_response(&mut env, result)
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -889,7 +895,7 @@ pub extern "system" fn Java_com_orbis_android_nativebridge_OrbisNative_nativeRea
     pkg_path: JString<'_>,
     passcode: JString<'_>,
 ) -> jbyteArray {
-    let bytes = (|| -> AnyResult<Vec<u8>> {
+    let bytes = panic::catch_unwind(AssertUnwindSafe(|| -> AnyResult<Vec<u8>> {
         let path = PathBuf::from(read_jstring(&mut env, &pkg_path)?);
         let code = parse_passcode(read_optional_jstring(&mut env, &passcode)?)?;
         let pkg = open_package(&path, code.as_deref())?;
@@ -898,10 +904,10 @@ pub extern "system" fn Java_com_orbis_android_nativebridge_OrbisNative_nativeRea
             return Err("Icon too large".into());
         }
         Ok(pkg.entry_data(&entry)?)
-    })();
+    }));
 
     match bytes {
-        Ok(data) if !data.is_empty() => env
+        Ok(Ok(data)) if !data.is_empty() => env
             .byte_array_from_slice(&data)
             .map(|a| a.into_raw())
             .unwrap_or(std::ptr::null_mut()),
@@ -916,16 +922,14 @@ pub extern "system" fn Java_com_orbis_android_nativebridge_OrbisNative_nativeLis
     op_id: jlong,
     pkg_path: JString<'_>,
     passcode: JString<'_>,
-    listener: JObject<'_>,
 ) -> jstring {
-    let guard = OpGuard::register(op_id);
-    let progress = AndroidProgress::new(&env, &listener, Arc::clone(&guard.cancelled));
-    let result = (|| -> AnyResult<ContentsDto> {
-        let path = PathBuf::from(read_jstring(&mut env, &pkg_path)?);
-        let code = parse_passcode(read_optional_jstring(&mut env, &passcode)?)?;
+    run_safe_jni(&mut env, |env| {
+        let guard = OpGuard::register(op_id);
+        let progress = AtomicProgress::new(Arc::clone(&guard.state));
+        let path = PathBuf::from(read_jstring(env, &pkg_path)?);
+        let code = parse_passcode(read_optional_jstring(env, &passcode)?)?;
         list_contents_impl(&path, code.as_deref(), &progress)
-    })();
-    to_jstring_response(&mut env, result)
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -937,14 +941,13 @@ pub extern "system" fn Java_com_orbis_android_nativebridge_OrbisNative_nativeExt
     output_dir: JString<'_>,
     passcode: JString<'_>,
     resume: jboolean,
-    listener: JObject<'_>,
 ) -> jstring {
-    let guard = OpGuard::register(op_id);
-    let progress = AndroidProgress::new(&env, &listener, Arc::clone(&guard.cancelled));
-    let result = (|| -> AnyResult<ExtractResultDto> {
-        let path = PathBuf::from(read_jstring(&mut env, &pkg_path)?);
-        let output = PathBuf::from(read_jstring(&mut env, &output_dir)?);
-        let code = parse_passcode(read_optional_jstring(&mut env, &passcode)?)?;
+    run_safe_jni(&mut env, |env| {
+        let guard = OpGuard::register(op_id);
+        let progress = AtomicProgress::new(Arc::clone(&guard.state));
+        let path = PathBuf::from(read_jstring(env, &pkg_path)?);
+        let output = PathBuf::from(read_jstring(env, &output_dir)?);
+        let code = parse_passcode(read_optional_jstring(env, &passcode)?)?;
         extract_impl(
             &path,
             &output,
@@ -954,8 +957,7 @@ pub extern "system" fn Java_com_orbis_android_nativebridge_OrbisNative_nativeExt
             &[],
             &progress,
         )
-    })();
-    to_jstring_response(&mut env, result)
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -968,27 +970,25 @@ pub extern "system" fn Java_com_orbis_android_nativebridge_OrbisNative_nativeExt
     passcode: JString<'_>,
     scope_str: JString<'_>,
     paths_json: JString<'_>,
-    listener: JObject<'_>,
 ) -> jstring {
-    let guard = OpGuard::register(op_id);
-    let progress = AndroidProgress::new(&env, &listener, Arc::clone(&guard.cancelled));
-    let result = (|| -> AnyResult<ExtractResultDto> {
-        let path = PathBuf::from(read_jstring(&mut env, &pkg_path)?);
-        let output = PathBuf::from(read_jstring(&mut env, &output_dir)?);
-        let code = parse_passcode(read_optional_jstring(&mut env, &passcode)?)?;
-        let scope_raw = read_jstring(&mut env, &scope_str)?;
+    run_safe_jni(&mut env, |env| {
+        let guard = OpGuard::register(op_id);
+        let progress = AtomicProgress::new(Arc::clone(&guard.state));
+        let path = PathBuf::from(read_jstring(env, &pkg_path)?);
+        let output = PathBuf::from(read_jstring(env, &output_dir)?);
+        let code = parse_passcode(read_optional_jstring(env, &passcode)?)?;
+        let scope_raw = read_jstring(env, &scope_str)?;
         let scope = match scope_raw.as_str() {
             "metadata" => ExtractionScope::Metadata,
             "filesystem" => ExtractionScope::Filesystem,
             _ => ExtractionScope::All,
         };
-        let paths: Vec<String> = serde_json::from_str(&read_jstring(&mut env, &paths_json)?)?;
+        let paths: Vec<String> = serde_json::from_str(&read_jstring(env, &paths_json)?)?;
         if paths.is_empty() {
             return Err("No paths selected.".into());
         }
         extract_impl(&path, &output, code.as_deref(), true, scope, &paths, &progress)
-    })();
-    to_jstring_response(&mut env, result)
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -999,16 +999,14 @@ pub extern "system" fn Java_com_orbis_android_nativebridge_OrbisNative_nativeVer
     pkg_path: JString<'_>,
     passcode: JString<'_>,
     metadata_only: jboolean,
-    listener: JObject<'_>,
 ) -> jstring {
-    let guard = OpGuard::register(op_id);
-    let progress = AndroidProgress::new(&env, &listener, Arc::clone(&guard.cancelled));
-    let result = (|| -> AnyResult<VerificationReportDto> {
-        let path = PathBuf::from(read_jstring(&mut env, &pkg_path)?);
-        let code = parse_passcode(read_optional_jstring(&mut env, &passcode)?)?;
+    run_safe_jni(&mut env, |env| {
+        let guard = OpGuard::register(op_id);
+        let progress = AtomicProgress::new(Arc::clone(&guard.state));
+        let path = PathBuf::from(read_jstring(env, &pkg_path)?);
+        let code = parse_passcode(read_optional_jstring(env, &passcode)?)?;
         Ok(verify_pkg_impl(&path, code.as_deref(), metadata_only != 0, &progress))
-    })();
-    to_jstring_response(&mut env, result)
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -1017,15 +1015,13 @@ pub extern "system" fn Java_com_orbis_android_nativebridge_OrbisNative_nativeIns
     _class: JClass<'_>,
     op_id: jlong,
     folder_path: JString<'_>,
-    listener: JObject<'_>,
 ) -> jstring {
-    let guard = OpGuard::register(op_id);
-    let progress = AndroidProgress::new(&env, &listener, Arc::clone(&guard.cancelled));
-    let result = (|| -> AnyResult<GameFolderDto> {
-        let path = PathBuf::from(read_jstring(&mut env, &folder_path)?);
+    run_safe_jni(&mut env, |env| {
+        let guard = OpGuard::register(op_id);
+        let progress = AtomicProgress::new(Arc::clone(&guard.state));
+        let path = PathBuf::from(read_jstring(env, &folder_path)?);
         inspect_game_folder_impl(&path, &progress)
-    })();
-    to_jstring_response(&mut env, result)
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -1037,17 +1033,15 @@ pub extern "system" fn Java_com_orbis_android_nativebridge_OrbisNative_nativePre
     base_dir: JString<'_>,
     passcode: JString<'_>,
     merge: jboolean,
-    listener: JObject<'_>,
 ) -> jstring {
-    let guard = OpGuard::register(op_id);
-    let progress = AndroidProgress::new(&env, &listener, Arc::clone(&guard.cancelled));
-    let result = (|| -> AnyResult<install::InstallPlan> {
-        let pkg = PathBuf::from(read_jstring(&mut env, &update_pkg_path)?);
-        let base = PathBuf::from(read_jstring(&mut env, &base_dir)?);
-        let code = parse_passcode(read_optional_jstring(&mut env, &passcode)?)?;
+    run_safe_jni(&mut env, |env| {
+        let guard = OpGuard::register(op_id);
+        let progress = AtomicProgress::new(Arc::clone(&guard.state));
+        let pkg = PathBuf::from(read_jstring(env, &update_pkg_path)?);
+        let base = PathBuf::from(read_jstring(env, &base_dir)?);
+        let code = parse_passcode(read_optional_jstring(env, &passcode)?)?;
         preview_update_impl(&pkg, &base, code.as_deref(), merge != 0, &progress)
-    })();
-    to_jstring_response(&mut env, result)
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -1059,17 +1053,15 @@ pub extern "system" fn Java_com_orbis_android_nativebridge_OrbisNative_nativeIns
     base_dir: JString<'_>,
     passcode: JString<'_>,
     merge: jboolean,
-    listener: JObject<'_>,
 ) -> jstring {
-    let guard = OpGuard::register(op_id);
-    let progress = AndroidProgress::new(&env, &listener, Arc::clone(&guard.cancelled));
-    let result = (|| -> AnyResult<install::InstallPlan> {
-        let pkg = PathBuf::from(read_jstring(&mut env, &update_pkg_path)?);
-        let base = PathBuf::from(read_jstring(&mut env, &base_dir)?);
-        let code = parse_passcode(read_optional_jstring(&mut env, &passcode)?)?;
+    run_safe_jni(&mut env, |env| {
+        let guard = OpGuard::register(op_id);
+        let progress = AtomicProgress::new(Arc::clone(&guard.state));
+        let pkg = PathBuf::from(read_jstring(env, &update_pkg_path)?);
+        let base = PathBuf::from(read_jstring(env, &base_dir)?);
+        let code = parse_passcode(read_optional_jstring(env, &passcode)?)?;
         install_update_impl(&pkg, &base, code.as_deref(), merge != 0, &progress)
-    })();
-    to_jstring_response(&mut env, result)
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -1079,16 +1071,14 @@ pub extern "system" fn Java_com_orbis_android_nativebridge_OrbisNative_nativeRol
     op_id: jlong,
     base_dir: JString<'_>,
     mode: JString<'_>,
-    listener: JObject<'_>,
 ) -> jstring {
-    let guard = OpGuard::register(op_id);
-    let progress = AndroidProgress::new(&env, &listener, Arc::clone(&guard.cancelled));
-    let result = (|| -> AnyResult<ActionMessageDto> {
-        let base = PathBuf::from(read_jstring(&mut env, &base_dir)?);
-        let mode_str = read_jstring(&mut env, &mode)?;
+    run_safe_jni(&mut env, |env| {
+        let guard = OpGuard::register(op_id);
+        let progress = AtomicProgress::new(Arc::clone(&guard.state));
+        let base = PathBuf::from(read_jstring(env, &base_dir)?);
+        let mode_str = read_jstring(env, &mode)?;
         rollback_game_impl(&base, &mode_str, &progress)
-    })();
-    to_jstring_response(&mut env, result)
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -1099,16 +1089,14 @@ pub extern "system" fn Java_com_orbis_android_nativebridge_OrbisNative_nativeExp
     base_dir: JString<'_>,
     output_dir: JString<'_>,
     resume: jboolean,
-    listener: JObject<'_>,
 ) -> jstring {
-    let guard = OpGuard::register(op_id);
-    let progress = AndroidProgress::new(&env, &listener, Arc::clone(&guard.cancelled));
-    let result = (|| -> AnyResult<ExportResultDto> {
-        let base = PathBuf::from(read_jstring(&mut env, &base_dir)?);
-        let out = PathBuf::from(read_jstring(&mut env, &output_dir)?);
+    run_safe_jni(&mut env, |env| {
+        let guard = OpGuard::register(op_id);
+        let progress = AtomicProgress::new(Arc::clone(&guard.state));
+        let base = PathBuf::from(read_jstring(env, &base_dir)?);
+        let out = PathBuf::from(read_jstring(env, &output_dir)?);
         export_game_impl(&base, &out, resume != 0, &progress)
-    })();
-    to_jstring_response(&mut env, result)
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -1117,13 +1105,11 @@ pub extern "system" fn Java_com_orbis_android_nativebridge_OrbisNative_nativeVer
     _class: JClass<'_>,
     op_id: jlong,
     dir_path: JString<'_>,
-    listener: JObject<'_>,
 ) -> jstring {
-    let guard = OpGuard::register(op_id);
-    let progress = AndroidProgress::new(&env, &listener, Arc::clone(&guard.cancelled));
-    let result = (|| -> AnyResult<install::DirectoryReport> {
-        let dir = PathBuf::from(read_jstring(&mut env, &dir_path)?);
+    run_safe_jni(&mut env, |env| {
+        let guard = OpGuard::register(op_id);
+        let progress = AtomicProgress::new(Arc::clone(&guard.state));
+        let dir = PathBuf::from(read_jstring(env, &dir_path)?);
         verify_export_dir_impl(&dir, &progress)
-    })();
-    to_jstring_response(&mut env, result)
+    })
 }

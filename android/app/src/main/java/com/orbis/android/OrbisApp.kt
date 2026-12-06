@@ -8,6 +8,7 @@ import android.os.Build
 class OrbisApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        OrbisLogger.init(this)
         createNotificationChannel()
     }
 
